@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { SubscriptionProof } from "../subscription/subscription.js";
 import { WEEKLY_TOPICS, type WeeklyTopic } from "./weekly.js";
 
 /**
@@ -38,6 +39,12 @@ export const MAX_TURNS = 100;
 /** The most characters (code points) across every turn's text together. */
 export const MAX_TOTAL_TEXT_CHARS = 40_000;
 
+/**
+ * The longest `subscription.signedTransaction`. A StoreKit 2 JWS is a few KB,
+ * most of it the three-certificate `x5c` chain.
+ */
+export const SIGNED_TRANSACTION_MAX_CHARS = 16_384;
+
 export const SESSION_KINDS = ["chat", "weekly", "summary"] as const;
 export type SessionKind = (typeof SESSION_KINDS)[number];
 
@@ -52,6 +59,8 @@ export interface CoachRequest {
   /** The app's `formatCoachWeek` text. Empty for `summary`, which ignores it. */
   weekContext: string;
   turns: Turn[];
+  /** Proof of the coach's subscription, when the app sent one. */
+  subscription?: SubscriptionProof;
 }
 
 /** Unicode code points, as Dart counts runes. */
@@ -67,6 +76,12 @@ const bodySchema = z.strictObject({
   kind: z.enum(SESSION_KINDS),
   weekContext: z.string().max(WEEK_CONTEXT_MAX_CHARS).optional(),
   turns: z.array(turnSchema).min(1).max(MAX_TURNS),
+  subscription: z
+    .strictObject({
+      store: z.literal("app_store"),
+      signedTransaction: z.string().min(1).max(SIGNED_TRANSACTION_MAX_CHARS),
+    })
+    .optional(),
 });
 
 /** Why a body was rejected. For tests and logs; never sent to the app. */
@@ -98,7 +113,8 @@ export function parseCoachRequest(raw: string): ParseResult {
   }
   const parsed = bodySchema.safeParse(json);
   if (!parsed.success) return { ok: false, reason: "schema" };
-  const { kind, weekContext, turns: rawTurns } = parsed.data;
+  const { kind, weekContext, turns: rawTurns, subscription } = parsed.data;
+  const proof = subscription === undefined ? {} : { subscription };
 
   let total = 0;
   const turns: Turn[] = [];
@@ -132,7 +148,7 @@ export function parseCoachRequest(raw: string): ParseResult {
 
   if (kind === "summary") {
     if (!turns.some((t) => t.role === "person")) return { ok: false, reason: "no_person_turn" };
-    return { ok: true, request: { kind, weekContext: "", turns } };
+    return { ok: true, request: { kind, weekContext: "", turns, ...proof } };
   }
 
   if (weekContext === undefined || weekContext.trim() === "") {
@@ -143,5 +159,5 @@ export function parseCoachRequest(raw: string): ParseResult {
   // an assistant turn at the end (no prefill).
   if (turns[0]?.role === "coach") return { ok: false, reason: "starts_with_coach" };
   if (turns.at(-1)?.role === "coach") return { ok: false, reason: "ends_with_coach" };
-  return { ok: true, request: { kind, weekContext, turns } };
+  return { ok: true, request: { kind, weekContext, turns, ...proof } };
 }

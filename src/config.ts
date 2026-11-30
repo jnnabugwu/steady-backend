@@ -25,11 +25,28 @@ export interface Config {
   devBypassToken: string | undefined;
   /** Vercel's own `VERCEL_ENV`: `production`, `preview` or `development`. */
   vercelEnv: string | undefined;
+  /**
+   * `COACH_REQUIRE_SUBSCRIPTION === "true"`: refuse coach requests without a
+   * verified subscription. Off, the check only verifies and logs (shadow
+   * mode), for builds that don't send one yet.
+   */
+  requireSubscription: boolean;
+  /** The bundle id: `appId` after the team id. */
+  bundleId: string;
+  /** The app's App Store id (`APP_APPLE_ID`), which Apple's production verifier needs. */
+  appAppleId: number;
+  /** Whether sandbox purchases count (`APP_STORE_ACCEPT_SANDBOX`, default true: App Review buys in sandbox). */
+  acceptSandbox: boolean;
 }
+
+/** The coach's subscription products (steady: `SteadySubscriptionIds`). */
+export const SUBSCRIPTION_PRODUCTS = ["steady_monthly", "steady_yearly"] as const;
 
 export const DEFAULT_APP_ID = "UXZV3C926U.com.jmagic.steady";
 export const DEFAULT_DAILY_LIMIT = 60;
 export const DEFAULT_GLOBAL_DAILY_LIMIT = 1000;
+/** Steady's App Store id (apps.apple.com/app/id6826394186). */
+export const DEFAULT_APP_APPLE_ID = 6826394186;
 
 /** A setting is present but unusable. The handlers answer `server_error`. */
 export class ConfigError extends Error {
@@ -57,6 +74,13 @@ export function readConfig(env: Env): Config {
   if (attestEnv !== "production" && attestEnv !== "development") {
     throw new ConfigError("APP_ATTEST_ENV must be production or development");
   }
+  const appId = nonEmpty(env.APP_ATTEST_APP_ID) ?? DEFAULT_APP_ID;
+  const bundleId = appId.slice(appId.indexOf(".") + 1);
+  if (!appId.includes(".") || bundleId === "") throw new ConfigError("APP_ATTEST_APP_ID must be <team id>.<bundle id>");
+  const acceptSandbox = nonEmpty(env.APP_STORE_ACCEPT_SANDBOX) ?? "true";
+  if (acceptSandbox !== "true" && acceptSandbox !== "false") {
+    throw new ConfigError("APP_STORE_ACCEPT_SANDBOX must be true or false");
+  }
   return {
     coachEnabled: env.COACH_ENABLED === "true",
     anthropicApiKey: nonEmpty(env.ANTHROPIC_API_KEY),
@@ -64,11 +88,15 @@ export function readConfig(env: Env): Config {
     // integration sets.
     redisUrl: nonEmpty(env.UPSTASH_REDIS_REST_URL) ?? nonEmpty(env.KV_REST_API_URL),
     redisToken: nonEmpty(env.UPSTASH_REDIS_REST_TOKEN) ?? nonEmpty(env.KV_REST_API_TOKEN),
-    appId: nonEmpty(env.APP_ATTEST_APP_ID) ?? DEFAULT_APP_ID,
+    appId,
     attestEnv,
     dailyLimit: positiveInt(env, "COACH_DAILY_LIMIT", DEFAULT_DAILY_LIMIT),
     globalDailyLimit: positiveInt(env, "COACH_GLOBAL_DAILY_LIMIT", DEFAULT_GLOBAL_DAILY_LIMIT),
     devBypassToken: nonEmpty(env.COACH_DEV_BYPASS_TOKEN),
     vercelEnv: nonEmpty(env.VERCEL_ENV),
+    requireSubscription: env.COACH_REQUIRE_SUBSCRIPTION === "true",
+    bundleId,
+    appAppleId: positiveInt(env, "APP_APPLE_ID", DEFAULT_APP_APPLE_ID),
+    acceptSandbox: acceptSandbox === "true",
   };
 }

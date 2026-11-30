@@ -1,7 +1,7 @@
 /**
  * What the proxy keeps in Redis. No conversation text, ever: one-time
- * challenges, each attested key's public key and counter, and daily request
- * counts. Production uses Upstash (`upstash.ts`); tests use `memory.ts`.
+ * challenges, each attested key's public key and counter, daily request
+ * counts, and which attested keys have used each subscription. Production uses Upstash (`upstash.ts`); tests use `memory.ts`.
  */
 
 /** An attested App Attest key. */
@@ -13,6 +13,8 @@ export interface StoredKey {
 }
 
 export type CounterResult = "advanced" | "stale" | "unknown";
+
+export type BindResult = "bound" | "full";
 
 export interface ProxyStore {
   /** Stores a one-time challenge for `ttlSeconds`. */
@@ -36,4 +38,13 @@ export interface ProxyStore {
    * expires at `expireAtUnixSeconds` (set when it's created).
    */
   incrementDaily(key: string, expireAtUnixSeconds: number): Promise<number>;
+  /**
+   * Records that `member` (an attested key's hash) used subscription
+   * `subscriptionId` at `nowMs`. Members unused for `idleMs` are dropped
+   * first. A member already there is refreshed; a new one is added unless
+   * `max` members are already there (`full`). Atomic, so two new devices
+   * can't both take the last place. The set expires `idleMs` after its last
+   * use.
+   */
+  bindSubscriptionKey(subscriptionId: string, member: string, nowMs: number, max: number, idleMs: number): Promise<BindResult>;
 }

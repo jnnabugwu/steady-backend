@@ -12,6 +12,8 @@ export const ERROR_CODES = [
   "upstream_unavailable",
   "server_error",
   "coach_disabled",
+  "not_subscribed",
+  "device_limit",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -24,6 +26,8 @@ export const HTTP_STATUS: Record<ErrorCode, number> = {
   upstream_unavailable: 503,
   server_error: 500,
   coach_disabled: 503,
+  not_subscribed: 402, // no verified subscription: the app shows the paywall
+  device_limit: 403, // the subscription is in use on too many devices
 };
 
 export type StopReason = "end_turn" | "max_tokens";

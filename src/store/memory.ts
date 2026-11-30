@@ -1,4 +1,4 @@
-import type { CounterResult, ProxyStore, StoredKey } from "./store.js";
+import type { BindResult, CounterResult, ProxyStore, StoredKey } from "./store.js";
 
 /**
  * An in-memory `ProxyStore` with the same semantics as the Upstash one,
@@ -59,5 +59,19 @@ export class MemoryStore implements ProxyStore {
     const expiresAt = count === 1 || existing === undefined ? expireAtUnixSeconds * 1000 : existing.expiresAt;
     this.write(`daily:${key}`, count, expiresAt);
     return Promise.resolve(count);
+  }
+
+  bindSubscriptionKey(subscriptionId: string, member: string, nowMs: number, max: number, idleMs: number): Promise<BindResult> {
+    const key = `subkeys:${subscriptionId}`;
+    const members = new Map(this.read<Map<string, number>>(key) ?? []);
+    for (const [m, lastUsed] of members) if (lastUsed <= nowMs - idleMs) members.delete(m);
+    if (!members.has(member) && members.size >= max) {
+      // Nothing written, as in the Lua script: only the trim would have been.
+      if (members.size > 0) this.write(key, members, this.values.get(key)?.expiresAt ?? nowMs + idleMs);
+      return Promise.resolve("full");
+    }
+    members.set(member, nowMs);
+    this.write(key, members, nowMs + idleMs);
+    return Promise.resolve("bound");
   }
 }
