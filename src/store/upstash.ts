@@ -33,6 +33,17 @@ redis.call('PEXPIRE', KEYS[1], ARGV[5])
 return 1
 `;
 
+/**
+ * Gives back one count: DECR only if the counter is still there and above 0,
+ * so a refund after the day rolled over can't create a negative counter with
+ * no expiry. DECR keeps the key's TTL.
+ */
+const DECREMENT_COUNT = `
+local current = tonumber(redis.call('GET', KEYS[1]))
+if current and current > 0 then redis.call('DECR', KEYS[1]) end
+return 0
+`;
+
 const challengeKey = (challenge: string) => `attest:challenge:${challenge}`;
 const keyKey = (keyId: string) => `attest:key:${keyId}`;
 const dailyKey = (key: string) => `coach:count:${key}`;
@@ -106,6 +117,10 @@ export class UpstashStore implements ProxyStore {
       .expireat(dailyKey(key), expireAtUnixSeconds)
       .exec<[number, number]>();
     return Number(count);
+  }
+
+  async decrementDaily(key: string): Promise<void> {
+    await this.redis.eval(DECREMENT_COUNT, [dailyKey(key)], []);
   }
 
   async bindSubscriptionKey(

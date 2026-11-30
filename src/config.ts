@@ -19,8 +19,15 @@ export interface Config {
   attestEnv: AttestEnv;
   /** Requests per attested device per UTC day. */
   dailyLimit: number;
-  /** Requests across all devices per UTC day. */
+  /**
+   * Requests across all devices per UTC day. Refuses requests without a
+   * verified subscription; for subscribers it's only an alert in the log.
+   */
   globalDailyLimit: number;
+  /** Chat replies per subscription per UTC day (`COACH_CHAT_DAILY_LIMIT`). */
+  chatDailyLimit: number;
+  /** Weekly-session and summary replies per subscription per UTC week (`COACH_WEEKLY_SESSION_LIMIT`). */
+  weeklySessionLimit: number;
   /** `COACH_DEV_BYPASS_TOKEN`, if set. Honoured only outside production. */
   devBypassToken: string | undefined;
   /** Vercel's own `VERCEL_ENV`: `production`, `preview` or `development`. */
@@ -45,6 +52,10 @@ export const SUBSCRIPTION_PRODUCTS = ["steady_monthly", "steady_yearly"] as cons
 export const DEFAULT_APP_ID = "UXZV3C926U.com.jmagic.steady";
 export const DEFAULT_DAILY_LIMIT = 60;
 export const DEFAULT_GLOBAL_DAILY_LIMIT = 1000;
+/** The paywall's promise: "Up to 15 coach messages a day". */
+export const DEFAULT_CHAT_DAILY_LIMIT = 15;
+/** About 40 a week, so the weekly check-in (a dozen or so replies, plus the summary) always fits. */
+export const DEFAULT_WEEKLY_SESSION_LIMIT = 40;
 /** Steady's App Store id (apps.apple.com/app/id6826394186). */
 export const DEFAULT_APP_APPLE_ID = 6826394186;
 
@@ -92,6 +103,8 @@ export function readConfig(env: Env): Config {
     attestEnv,
     dailyLimit: positiveInt(env, "COACH_DAILY_LIMIT", DEFAULT_DAILY_LIMIT),
     globalDailyLimit: positiveInt(env, "COACH_GLOBAL_DAILY_LIMIT", DEFAULT_GLOBAL_DAILY_LIMIT),
+    chatDailyLimit: positiveInt(env, "COACH_CHAT_DAILY_LIMIT", DEFAULT_CHAT_DAILY_LIMIT),
+    weeklySessionLimit: positiveInt(env, "COACH_WEEKLY_SESSION_LIMIT", DEFAULT_WEEKLY_SESSION_LIMIT),
     devBypassToken: nonEmpty(env.COACH_DEV_BYPASS_TOKEN),
     vercelEnv: nonEmpty(env.VERCEL_ENV),
     requireSubscription: env.COACH_REQUIRE_SUBSCRIPTION === "true",

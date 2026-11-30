@@ -39,6 +39,11 @@ export interface ProxyStore {
    */
   incrementDaily(key: string, expireAtUnixSeconds: number): Promise<number>;
   /**
+   * Takes one off the counter at `key`, keeping its expiry: a count given
+   * back. Does nothing if the counter has expired or is already 0. Atomic.
+   */
+  decrementDaily(key: string): Promise<void>;
+  /**
    * Records that `member` (an attested key's hash) used subscription
    * `subscriptionId` at `nowMs`. Members unused for `idleMs` are dropped
    * first. A member already there is refreshed; a new one is added unless

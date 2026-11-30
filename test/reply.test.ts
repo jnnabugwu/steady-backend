@@ -163,7 +163,9 @@ describe("before streaming", () => {
     const response = await handleReply(bypassRequest(chatBody()), deps);
     expect(response.status).toBe(429);
     expect(response.headers.get("retry-after")).toBe("3600");
-    expect(await readSse(response)).toEqual([{ event: "error", data: { code: "rate_limited", retryAfter: 3600 } }]);
+    expect(await readSse(response)).toEqual([
+      { event: "error", data: { code: "rate_limited", retryAfter: 3600, scope: "device" } },
+    ]);
     expect(deps.fake.calls).toHaveLength(2);
   });
 
@@ -232,6 +234,66 @@ describe("what's sent and what's logged", () => {
     const { deps } = await run({ failOnStart: httpError(529, "overloaded_error") });
     expect(deps.logs[0]?.upstreamError).toContain("529");
     expect(JSON.stringify(deps.logs[0])).not.toContain("upstream says no");
+  });
+});
+
+describe("a failed reply doesn't count", () => {
+  /** Today's count for the bypass subject: what the next request would see, minus one. */
+  const deviceCount = async (deps: ReturnType<typeof makeDeps>) =>
+    (await deps.memory.incrementDaily(`device:2026-11-02:dev-bypass`, 0)) - 1;
+
+  const replyWith = async (script: Script) => {
+    const deps = makeDeps({ upstream: new FakeUpstream(script) });
+    const events = await readSse(await handleReply(bypassRequest(chatBody()), deps));
+    return { deps, events };
+  };
+
+  test("a reply that finishes counts", async () => {
+    const { deps } = await replyWith({ chunks: ["Hi."] });
+    expect(await deviceCount(deps)).toBe(1);
+    expect(deps.logs[0]?.refunded).toBeUndefined();
+  });
+
+  test("Anthropic failing before any text: given back", async () => {
+    const { deps, events } = await replyWith({ failOnStart: httpError(529, "overloaded_error") });
+    expect(events).toEqual([{ event: "error", data: { code: "upstream_unavailable" } }]);
+    expect(await deviceCount(deps)).toBe(0);
+    expect(deps.logs[0]).toMatchObject({ refunded: true });
+  });
+
+  test("Anthropic failing mid-stream: given back", async () => {
+    const { deps, events } = await replyWith({
+      chunks: ["Half a", " reply"],
+      failAfterChunks: { count: 1, error: streamErrorEvent("overloaded_error") },
+    });
+    expect(events.at(-1)).toEqual({ event: "error", data: { code: "upstream_unavailable" } });
+    expect(await deviceCount(deps)).toBe(0);
+  });
+
+  test("an unexpected stop reason (our failure): given back", async () => {
+    const { deps } = await replyWith({ chunks: ["x"], stopReason: "tool_use" });
+    expect(await deviceCount(deps)).toBe(0);
+  });
+
+  test("a refusal is the model's answer: it counts", async () => {
+    const { deps } = await replyWith({ chunks: [], stopReason: "refusal" });
+    expect(await deviceCount(deps)).toBe(1);
+  });
+
+  test("a reply the app cancels counts (the tokens were spent)", async () => {
+    const deps = makeDeps({ upstream: new FakeUpstream({ chunks: ["One", " two"], hangAfterChunks: 1 }) });
+    const response = await handleReply(bypassRequest(chatBody()), deps);
+    const reader = response.body!.getReader();
+    await reader.read();
+    await reader.cancel();
+    expect(await deviceCount(deps)).toBe(1);
+  });
+
+  test("a failed refund doesn't change what the app hears", async () => {
+    const deps = makeDeps({ upstream: new FakeUpstream({ failOnStart: httpError(529, "overloaded_error") }) });
+    deps.memory.decrementDaily = () => Promise.reject(new Error("redis down"));
+    const events = await readSse(await handleReply(bypassRequest(chatBody()), deps));
+    expect(events).toEqual([{ event: "error", data: { code: "upstream_unavailable" } }]);
   });
 });
 

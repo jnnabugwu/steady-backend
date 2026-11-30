@@ -35,7 +35,7 @@ export type StopReason = "end_turn" | "max_tokens";
 export type CoachEvent =
   | { event: "snapshot"; data: { text: string } }
   | { event: "done"; data: { stopReason: StopReason } }
-  | { event: "error"; data: { code: ErrorCode; retryAfter?: number } };
+  | { event: "error"; data: { code: ErrorCode; retryAfter?: number; scope?: string } };
 
 const encoder = new TextEncoder();
 
@@ -49,11 +49,14 @@ export const SSE_HEADERS = {
   "x-accel-buffering": "no",
 } as const;
 
-/** A stream that is only one `error` event: for errors before the reply. */
-export function sseError(code: ErrorCode, retryAfter?: number): Response {
+/**
+ * A stream that is only one `error` event: for errors before the reply.
+ * `rate_limited` carries `retryAfter` and which limit was hit (`scope`).
+ */
+export function sseError(code: ErrorCode, limit?: { retryAfter: number; scope: string }): Response {
   const headers: Record<string, string> = { ...SSE_HEADERS };
-  if (retryAfter !== undefined) headers["retry-after"] = String(retryAfter);
-  const data = retryAfter === undefined ? { code } : { code, retryAfter };
+  if (limit !== undefined) headers["retry-after"] = String(limit.retryAfter);
+  const data = limit === undefined ? { code } : { code, retryAfter: limit.retryAfter, scope: limit.scope };
   return new Response(encodeEvent({ event: "error", data }), { status: HTTP_STATUS[code], headers });
 }
 

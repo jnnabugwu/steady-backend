@@ -9,7 +9,8 @@ stream Claude Opus 5.5 replies to the iPhone app.
 - Owns the coach's system prompt and guardrails, so a guardrail fix ships without App Review.
 - Keeps no conversation text: logs are metadata only (status, token counts, latency).
 - Checks the coach's subscription: Apple's signed transaction, verified on every request.
-- Caps cost per device per day, with a global daily backstop and a kill switch.
+- Holds subscribers to the paywall's limits (15 chat replies a day, the weekly check-in
+  on top), with a global daily backstop and a kill switch.
 
 It's **stateless**: every request carries the whole conversation, and nothing about a
 conversation is stored. Redis holds only one-time challenges, each attested key's public
@@ -177,7 +178,7 @@ data: <one line of JSON>
 |---|---|---|
 | `snapshot` | `{"text": "..."}` | **The whole reply so far**, not a delta. Show the latest; replace the previous. (Today's `CoachReplySnapshot` contract.) |
 | `done` | `{"stopReason": "end_turn" \| "max_tokens"}` | The reply finished. `max_tokens`: it was cut off at the server's token limit; the app decides what to show (#152). |
-| `error` | `{"code": "<code>"}`, plus `"retryAfter": <seconds>` for `rate_limited` | The reply failed. |
+| `error` | `{"code": "<code>"}`, plus `"retryAfter": <seconds>` and `"scope"` for `rate_limited` | The reply failed. |
 
 **Every stream ends with exactly one `done` or `error`**, and nothing follows it. A stream
 that closes without one is a broken connection: treat it as `server_error`. To stop a
@@ -192,7 +193,7 @@ arrives as the final `error` event. **The event is authoritative**; the status i
 | `code` | HTTP (before streaming) | Meaning | What the app does (#151) |
 |---|---|---|---|
 | `refusal` | always `200`, mid-stream | The model's safety classifiers declined, and so did the server-side fallback model. Can arrive after `snapshot`s. | **Discard any partial text** and show `CoachCopy.helpLine`. |
-| `rate_limited` | `429`, with a `retry-after` header | This device's daily limit, or the global one, is used up. `retryAfter` is seconds until the next UTC midnight. | Rate-limited failure, with `retryAfter`. |
+| `rate_limited` | `429`, with a `retry-after` header | A limit is used up; `scope` says which: `chat` (the subscription's 15 a day), `weekly` (its weekly check-in allowance), `device` or `global` (without a verified subscription). `retryAfter` is seconds until it resets: the next UTC midnight, or next Monday 00:00 UTC for `weekly`. | `chat`: "You've used today's 15 coach messages", with the reset time in local time. Otherwise: the coach is busy. |
 | `attestation_failed` | `401` | Missing or bad headers; challenge unknown, used or expired; key id unknown (never registered, or expired after 180 days unused); signature, app id or counter check failed; or a bypass header where it isn't allowed. | Re-attest once (new key, new challenge, register), then retry once. If it fails again, server error. |
 | `bad_request` | `400` | Body malformed, over a limit, or breaking a conversation rule. | A bug: server error, don't retry. |
 | `upstream_unavailable` | `503` | Anthropic is overloaded (529), rate limiting (429), erroring (5xx) or unreachable, or the request ran past the 110 s deadline (counted from its start). | Server error ("try again shortly"). |
@@ -415,12 +416,40 @@ root; until it's recorded, that test is skipped.
   answers `coach_disabled` (503) before reading the body or touching Redis or Anthropic.
   Change the variable and redeploy (Vercel applies env changes to new deployments) to turn
   the coach off without an app update.
-- **Per device:** `COACH_DAILY_LIMIT` replies per attested key per UTC day (default 60).
+
+**Subscribers** (a verified subscription, [Subscription check](#subscription-check)) get the
+limits the paywall states (steady `docs/technical_decisions.md`, "The coach is paid", item 7),
+counted **per subscription**, not per device, so a reinstall doesn't reset them and one
+allowance covers all of a person's devices:
+
+- **Chat:** `COACH_CHAT_DAILY_LIMIT` replies per UTC day (default **15**). Past it:
+  `rate_limited`, `scope: "chat"`, `retryAfter` to the next UTC midnight.
+- **The weekly check-in is guaranteed:** `weekly` and `summary` replies don't count against
+  chat, and have their own `COACH_WEEKLY_SESSION_LIMIT` per UTC week, Monday 00:00 to Monday
+  00:00 (default **40**; a session is about a dozen replies plus its summary). Past it:
+  `scope: "weekly"`, `retryAfter` to next Monday.
+- **The global limit never refuses a subscriber.** Their requests still count towards
+  `COACH_GLOBAL_DAILY_LIMIT`, but past it the log gets `alert: "global_daily_limit"` and the
+  reply goes ahead. Set it well above subscribers × 15, and watch for the alert.
+
+**Without a verified subscription** (shadow mode, before steady#182; and the dev bypass), as
+before:
+
+- **Per device:** `COACH_DAILY_LIMIT` replies per attested key per UTC day (default 60);
+  `scope: "device"`.
 - **Global:** `COACH_GLOBAL_DAILY_LIMIT` replies across all devices per UTC day (default
-  1,000), a backstop so a burst of new attestations can't run past the Console spend limit.
-  A device over its own limit doesn't use up the global allowance.
-- Both answer `rate_limited` (429) with `retryAfter` (seconds to the next UTC midnight).
-  Keep the Anthropic Console spend limit set as well.
+  1,000), a backstop so a burst of new attestations can't run past the Console spend limit;
+  `scope: "global"`. A device over its own limit doesn't use up the global allowance.
+
+**A failed reply doesn't count.** When the call to Anthropic fails (before any text or
+mid-stream, the deadline included) or ends on an unexpected stop reason, the counts it took
+are given back (`refunded: true` in the log). A refusal is the model's answer and counts; so
+does a reply the app cancels, since its tokens were spent. A request refused for a limit
+doesn't stay counted either.
+
+Every limit answers `rate_limited` (429) with `retryAfter` (seconds) and `scope`. The day
+resets at UTC midnight for 1.1.0; the app shows the time in the person's local time. Keep the
+Anthropic Console spend limit set as well, with auto-reload on.
 
 Rough cost per reply at `low` effort: a few thousand input tokens ($4/MTok, cache reads
 $0.20/MTok) and a few hundred output tokens ($20/MTok), so around 2 to 4 cents; the
@@ -439,7 +468,8 @@ upstream error's class and status, whether the app cancelled, and what the subsc
 check found: `subscription` (`verified`, `none`, `bypass`, `device_limit`, or why a proof
 didn't count: `expired`, `revoked`, `product`, `app`, `environment`, `signature`,
 `malformed`), a 12-hex-char hash of the subscription id (`sub`) and its environment
-(`subEnv`).
+(`subEnv`), `alert` (`global_daily_limit`), and `refunded` when a failed reply's counts were
+given back.
 
 **Never logged:** request or response bodies, the week context, turns, reply text, the raw
 key id, attestation or assertion bytes, challenges, the bypass token, signed transactions
@@ -465,7 +495,9 @@ lists the names.
 | `APP_ATTEST_APP_ID` | `UXZV3C926U.com.jmagic.steady` | same | same |
 | `APP_ATTEST_ENV` | `production` | `development` | `development` |
 | `COACH_DAILY_LIMIT` | e.g. `60` | e.g. `200` | e.g. `200` |
-| `COACH_GLOBAL_DAILY_LIMIT` | e.g. `1000` | e.g. `300` | e.g. `300` |
+| `COACH_GLOBAL_DAILY_LIMIT` | e.g. `1000`; well above subscribers × 15 | e.g. `300` | e.g. `300` |
+| `COACH_CHAT_DAILY_LIMIT` | unset (`15`, the paywall's number) | same | same |
+| `COACH_WEEKLY_SESSION_LIMIT` | unset (`40`) | same | same |
 | `COACH_DEV_BYPASS_TOKEN` | **unset** | a long random string | a long random string |
 | `COACH_REQUIRE_SUBSCRIPTION` | unset (shadow mode); **`true` before 1.1.0 ships** | unset, or `true` to test | unset |
 | `APP_APPLE_ID` | unset (`6826394186`, Steady's App Store id) | same | same |

@@ -48,6 +48,10 @@ export interface LogEntry {
   sub?: string;
   /** The verified subscription's environment: `production` or `sandbox`. */
   subEnv?: string;
+  /** Something to look at, from a fixed list: `global_daily_limit` (a subscriber's request went past it). */
+  alert?: string;
+  /** A failed reply's counts were given back. */
+  refunded?: boolean;
 }
 
 export type Logger = (entry: LogEntry) => void;

@@ -5,7 +5,7 @@ import { MAX_BODY_BYTES, parseCoachRequest } from "../coach/request.js";
 import type { Deps } from "../deps.js";
 import { encodeEvent, HTTP_STATUS, readBody, SSE_HEADERS, sseError, type CoachEvent, type ErrorCode } from "../http.js";
 import type { LogEntry } from "../log.js";
-import { checkDailyLimits } from "../rate-limit.js";
+import { checkLimits, refundCounts, type LimitScope } from "../rate-limit.js";
 import { checkSubscription } from "../subscription/subscription.js";
 import { classifyUpstreamError, describeUpstreamError } from "../upstream.js";
 
@@ -81,9 +81,9 @@ export async function handleReply(request: Request, deps: Deps): Promise<Respons
     logged = true;
     deps.log({ route: "coach.reply", status, latencyMs: Date.now() - started, ...fields, ...extra });
   };
-  const reject = (code: ErrorCode, reason?: string, retryAfter?: number): Response => {
+  const reject = (code: ErrorCode, reason?: string, limit?: { retryAfter: number; scope: LimitScope }): Response => {
     log(HTTP_STATUS[code], { code, ...(reason === undefined ? {} : { reason }) });
-    return sseError(code, retryAfter);
+    return sseError(code, limit);
   };
 
   try {
@@ -110,10 +110,31 @@ export async function handleReply(request: Request, deps: Deps): Promise<Respons
     const gate = await checkSubscription(parsed.request.subscription, auth, deps, fields);
     if (!gate.allow) return reject(gate.code);
 
-    const limit = await checkDailyLimits(deps.store(), auth.subject, deps.config, deps.now());
-    if (!limit.ok) return reject("rate_limited", limit.scope, limit.retryAfter);
+    const store = deps.store();
+    const limit = await checkLimits(
+      store,
+      { subject: auth.subject, kind: parsed.request.kind, subscriptionId: gate.subscriber?.id ?? null },
+      deps.config,
+      deps.now(),
+    );
+    if (!limit.ok) return reject("rate_limited", limit.scope, { retryAfter: limit.retryAfter, scope: limit.scope });
+    if (limit.globalAlert) fields.alert = "global_daily_limit";
 
-    return await streamReply(deps, buildCoachParams(parsed.request), log, fields, started);
+    // A reply that fails doesn't count: give back what was counted, once.
+    let refunded = false;
+    const refund = async () => {
+      if (refunded) return;
+      refunded = true;
+      fields.refunded = true;
+      try {
+        await refundCounts(store, limit.counted);
+      } catch {
+        // A count not given back costs the person one reply; the reply's
+        // own failure is what the app needs to hear about.
+      }
+    };
+
+    return await streamReply(deps, buildCoachParams(parsed.request), log, fields, started, refund);
   } catch {
     return reject("server_error");
   }
@@ -125,6 +146,7 @@ async function streamReply(
   log: (status: number, extra?: Partial<LogEntry>) => void,
   fields: Partial<LogEntry>,
   requestStarted: number,
+  refund: () => Promise<void>,
 ): Promise<Response> {
   const started = Date.now();
   // Ends where firstTextMs starts, so building the prompt counts here.
@@ -158,6 +180,7 @@ async function streamReply(
   } catch (error) {
     clearTimeout(deadline);
     const code = failureCode(error);
+    await refund();
     log(HTTP_STATUS[code], { code, upstreamError: describeUpstreamError(error) });
     return sseError(code);
   }
@@ -184,6 +207,9 @@ async function streamReply(
             const message = await stream.finalMessage();
             const event = terminalEvent(message);
             Object.assign(fields, usageFields(message));
+            // A refusal is the model's answer and counts; an unexpected
+            // stop reason is our failure and doesn't.
+            if (event.event === "error" && event.data.code !== "refusal") await refund();
             log(200, event.event === "error" ? { code: event.data.code } : {});
             end(controller, event);
             return;
@@ -202,6 +228,7 @@ async function streamReply(
       } catch (error) {
         if (cancelled || finished) return;
         const code = failureCode(error);
+        await refund();
         log(200, { code, upstreamError: describeUpstreamError(error) });
         end(controller, { event: "error", data: { code } });
       }

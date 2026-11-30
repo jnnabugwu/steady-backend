@@ -61,6 +61,13 @@ export class MemoryStore implements ProxyStore {
     return Promise.resolve(count);
   }
 
+  decrementDaily(key: string): Promise<void> {
+    const count = this.read<number>(`daily:${key}`);
+    const existing = this.values.get(`daily:${key}`);
+    if (count !== undefined && count > 0 && existing !== undefined) this.write(`daily:${key}`, count - 1, existing.expiresAt);
+    return Promise.resolve();
+  }
+
   bindSubscriptionKey(subscriptionId: string, member: string, nowMs: number, max: number, idleMs: number): Promise<BindResult> {
     const key = `subkeys:${subscriptionId}`;
     const members = new Map(this.read<Map<string, number>>(key) ?? []);
