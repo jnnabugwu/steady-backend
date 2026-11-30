@@ -1,9 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { APPLE_APP_ATTEST_ROOT_PEM } from "./attest/apple-root.js";
-import { ConfigError, readConfig, type Config } from "./config.js";
+import { ConfigError, readConfig, SUBSCRIPTION_PRODUCTS, type Config } from "./config.js";
 import { consoleLogger, type Logger } from "./log.js";
 import type { ProxyStore } from "./store/store.js";
 import { UpstashStore } from "./store/upstash.js";
+import { APPLE_ROOT_CA_G3_PEM } from "./subscription/apple-root.js";
+import { AppStoreVerifier } from "./subscription/app-store.js";
+import type { SubscriptionVerifier } from "./subscription/subscription.js";
 import { anthropicUpstream, type CoachUpstream } from "./upstream.js";
 
 /**
@@ -16,6 +19,8 @@ export interface Deps {
   config: Config;
   store(): ProxyStore;
   upstream(): CoachUpstream;
+  /** Verifies subscription proofs. Production: against Apple Root CA - G3. */
+  subscriptions(): SubscriptionVerifier;
   /** Trusted App Attest roots, PEM. Production: Apple's root only. */
   appleRoots: readonly string[];
   now(): Date;
@@ -30,6 +35,7 @@ export function productionDeps(): Deps {
   const config = readConfig(process.env);
   let store: ProxyStore | undefined;
   let upstream: CoachUpstream | undefined;
+  let subscriptions: SubscriptionVerifier | undefined;
   cached = {
     config,
     store() {
@@ -46,6 +52,10 @@ export function productionDeps(): Deps {
       upstream = anthropicUpstream(config.anthropicApiKey);
       return upstream;
     },
+    subscriptions() {
+      subscriptions ??= appStoreVerifier(config, [APPLE_ROOT_CA_G3_PEM]);
+      return subscriptions;
+    },
     appleRoots: [APPLE_APP_ATTEST_ROOT_PEM],
     now: () => new Date(),
     randomBytes: (size) => new Uint8Array(randomBytes(size)),
@@ -53,3 +63,13 @@ export function productionDeps(): Deps {
   };
   return cached;
 }
+
+/** The App Store verifier for `config`, trusting `roots` (PEM). Tests pass their own CA. */
+export const appStoreVerifier = (config: Config, roots: readonly string[]): SubscriptionVerifier =>
+  new AppStoreVerifier({
+    roots,
+    bundleId: config.bundleId,
+    appAppleId: config.appAppleId,
+    products: SUBSCRIPTION_PRODUCTS,
+    acceptSandbox: config.acceptSandbox,
+  });

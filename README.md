@@ -8,11 +8,12 @@ stream Claude Opus 5.5 replies to the iPhone app.
   iPhone can use it.
 - Owns the coach's system prompt and guardrails, so a guardrail fix ships without App Review.
 - Keeps no conversation text: logs are metadata only (status, token counts, latency).
+- Checks the coach's subscription: Apple's signed transaction, verified on every request.
 - Caps cost per device per day, with a global daily backstop and a kill switch.
 
 It's **stateless**: every request carries the whole conversation, and nothing about a
 conversation is stored. Redis holds only one-time challenges, each attested key's public
-key and counter, and daily request counts.
+key and counter, daily request counts, and which attested keys have used each subscription.
 
 Design and tasks: [jnnabugwu/steady#149](https://github.com/jnnabugwu/steady/issues/149)
 (tracking: [#155](https://github.com/jnnabugwu/steady/issues/155)). The app side:
@@ -25,6 +26,7 @@ Design and tasks: [jnnabugwu/steady#149](https://github.com/jnnabugwu/steady/iss
 - [Server-owned instructions](#server-owned-instructions)
 - [Model settings](#model-settings)
 - [App Attest verification](#app-attest-verification)
+- [Subscription check](#subscription-check)
 - [Cost caps and the kill switch](#cost-caps-and-the-kill-switch)
 - [Logging](#logging)
 - [Environment variables](#environment-variables)
@@ -123,9 +125,16 @@ sends instruction or prompt text.
     { "role": "person", "text": "..." },
     { "role": "coach",  "text": "..." },
     { "role": "app",    "topic": "logging" | "steps" | "cravings" | "nextWeek" }  // weekly only
-  ]
+  ],
+  "subscription": {                           // optional; see "Subscription check"
+    "store": "app_store",
+    "signedTransaction": "<Transaction.jwsRepresentation, at most 16,384 characters>"
+  }
 }
 ```
+
+`subscription` sits inside the body, so the App Attest assertion covers it: it can't be
+swapped onto someone else's signed request.
 
 | Limit | Value | Matches the app's |
 |---|---|---|
@@ -189,6 +198,8 @@ arrives as the final `error` event. **The event is authoritative**; the status i
 | `upstream_unavailable` | `503` | Anthropic is overloaded (529), rate limiting (429), erroring (5xx) or unreachable, or the request ran past the 110 s deadline (counted from its start). | Server error ("try again shortly"). |
 | `server_error` | `500` | Anything else: a store outage, a misconfiguration, an unexpected stop reason. | Server error. |
 | `coach_disabled` | `503` | The kill switch is off (`COACH_ENABLED` isn't `true`). Nothing was sent to Anthropic. | Show **"The coach is off right now."** Not a transport failure; no retry loop. |
+| `not_subscribed` | `402` | The subscription is required and the request had none that counts: none sent, or expired, revoked, another product or app, or not signed by Apple. Only when `COACH_REQUIRE_SUBSCRIPTION=true`. | Show the paywall (steady#182). |
+| `device_limit` | `403` | The subscription is required and already in use on 5 other devices (attested keys) in the last 30 days. | Say so; a key unused for 30 days frees its place. |
 
 The counter in each assertion must be **strictly greater** than the last one the server
 accepted for that key (App Attest increments it for you). Send one reply at a time per key:
@@ -342,6 +353,62 @@ the trusted roots as a parameter and is always given Apple's.
 What the tests can't prove is Apple's real byte layout. The first attestation from a
 physical iPhone (#150) is the end-to-end check.
 
+## Subscription check
+
+The coach is paid (steady `docs/technical_decisions.md`, "The coach is paid", item 8). The
+app sends StoreKit 2's signed transaction for the coach (`jwsRepresentation` from
+`Transaction.currentEntitlements`) in the body's `subscription` field, and the proxy checks it
+before calling the model. Like App Attest, it proves something about the purchase, not who
+the person is: still no accounts.
+
+`checkSubscription` (`src/subscription/subscription.ts`) is the one platform-neutral entry
+point; the App Store is the only verifier today (`src/subscription/app-store.ts`), and a
+Google Play one would be a second, picked by `subscription.store`.
+
+**The App Store verifier**, with Apple's
+[`@apple/app-store-server-library`](https://github.com/apple/app-store-server-library-node)
+(`SignedDataVerifier`):
+
+1. The certificate chain ends at the **pinned Apple Root CA - G3**
+   (`src/subscription/apple-root.ts`, with its source URL and fingerprint; a test checks
+   it), with Apple's marker extensions on the leaf and intermediate, and the ES256
+   signature verifies.
+2. `bundleId` is Steady's, and `environment` is `Production` or `Sandbox`. Sandbox counts in
+   every deployment, Production included: **App Review and TestFlight buy in sandbox**.
+   Xcode's unsigned `Xcode` and `LocalTesting` transactions never count (Apple's library
+   skips the signature for them, so they're refused before it).
+3. Then the coach's own checks: an `Auto-Renewable Subscription`, one of `steady_monthly`
+   and `steady_yearly`, no `revocationDate`, and `expiresDate` still ahead.
+
+It runs **offline**: certificate dates are checked against the transaction's `signedDate`
+and nothing is fetched (no OCSP), so it adds no network call to a reply. A signed
+transaction stays valid until its `expiresDate`, so a refund before then isn't visible
+here; the daily status recheck (steady-backend#11) is what catches it.
+
+**One subscription, at most 5 devices.** A subscription's id is the store plus its
+original transaction id (the same across renewals and devices). Redis keeps a sorted set
+per subscription of the attested keys that used it, by last use (`sub:keys:<id>`, a Lua
+script so the count and the add are atomic). A sixth key is refused (`device_limit`); a key
+unused for 30 days drops out. Reinstalls and new phones make new keys, and App Store
+3.1.2(a) wants a subscription to work on all of a person's devices, hence 5 and not 1.
+
+**Required, or shadow mode.** With `COACH_REQUIRE_SUBSCRIPTION=true`, a request without a
+subscription that counts gets `not_subscribed` and Anthropic is never called. Unset (the
+default), the check runs and logs what it found (`subscription`, below) but refuses nothing,
+so it can be deployed before every build sends a subscription, and watched on real
+TestFlight traffic before it's switched on. **Switch it on before 1.1.0 reaches the App
+Store**: builds without steady#182 never send one.
+
+The dev bypass (Simulator, never production) skips the check: the Simulator can't produce a
+transaction Apple signed.
+
+**Tests.** `test/app-store.test.ts` runs the verifier against a test CA built the way Apple's
+chain is (`test/helpers/app-store-fixtures.ts`): that encodes our reading of Apple's format.
+`scripts/record-transaction.ts` records a **real sandbox transaction signed by Apple** (from
+the App Store Server API, with the In-App Purchase key) into
+`test/fixtures/sandbox-transaction.json`, and the test verifies it against the real pinned
+root; until it's recorded, that test is skipped.
+
 ## Cost caps and the kill switch
 
 - **Kill switch:** `COACH_ENABLED` must be exactly `true`. Otherwise `/api/coach/reply`
@@ -368,11 +435,15 @@ latency, error code and reason (from fixed lists), `kind`, a 12-hex-char hash of
 ran, input / output / cache-read / cache-write token counts, the time before calling
 Anthropic (`preStreamMs`: body, Redis and verification) and from then to the first text
 (`firstTextMs`), an
-upstream error's class and status, and whether the app cancelled.
+upstream error's class and status, whether the app cancelled, and what the subscription
+check found: `subscription` (`verified`, `none`, `bypass`, `device_limit`, or why a proof
+didn't count: `expired`, `revoked`, `product`, `app`, `environment`, `signature`,
+`malformed`), a 12-hex-char hash of the subscription id (`sub`) and its environment
+(`subEnv`).
 
 **Never logged:** request or response bodies, the week context, turns, reply text, the raw
-key id, attestation or assertion bytes, challenges, the bypass token, or upstream error
-messages (they can quote a request). `test/reply.test.ts` checks a request's secrets
+key id, attestation or assertion bytes, challenges, the bypass token, signed transactions
+or transaction ids, or upstream error messages (they can quote a request). `test/reply.test.ts` checks a request's secrets
 don't appear in its log line.
 
 Vercel's runtime logs hold what the function prints plus request metadata (method, path,
@@ -396,12 +467,17 @@ lists the names.
 | `COACH_DAILY_LIMIT` | e.g. `60` | e.g. `200` | e.g. `200` |
 | `COACH_GLOBAL_DAILY_LIMIT` | e.g. `1000` | e.g. `300` | e.g. `300` |
 | `COACH_DEV_BYPASS_TOKEN` | **unset** | a long random string | a long random string |
+| `COACH_REQUIRE_SUBSCRIPTION` | unset (shadow mode); **`true` before 1.1.0 ships** | unset, or `true` to test | unset |
+| `APP_APPLE_ID` | unset (`6826394186`, Steady's App Store id) | same | same |
+| `APP_STORE_ACCEPT_SANDBOX` | unset (`true`: App Review buys in sandbox) | same | same |
 
 - `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` are read first if present, for a
   database created outside the Marketplace.
 - `APP_ATTEST_ENV` matches the app's entitlement: debug builds (development
   `appattest-environment`) talk to Preview, TestFlight and App Store builds (production) to
   Production. Unset means `production`.
+- `APP_ATTEST_APP_ID`'s part after the team id is the bundle id the subscription check
+  expects.
 - An unusable value (`APP_ATTEST_ENV=staging`, `COACH_DAILY_LIMIT=0`) fails every request
   with `server_error` rather than guessing.
 - Consider separate Upstash databases for Preview and Production, so test traffic doesn't

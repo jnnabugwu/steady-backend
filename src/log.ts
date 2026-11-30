@@ -38,6 +38,16 @@ export interface LogEntry {
   upstreamError?: string;
   /** The app cancelled the stream. */
   cancelled?: boolean;
+  /**
+   * What the subscription check found: `verified`, `none` (no proof sent),
+   * `bypass`, `device_limit`, or why a proof didn't count
+   * (`SubscriptionFailure`).
+   */
+  subscription?: string;
+  /** `shortHash` of the subscription id. Never the transaction id itself. */
+  sub?: string;
+  /** The verified subscription's environment: `production` or `sandbox`. */
+  subEnv?: string;
 }
 
 export type Logger = (entry: LogEntry) => void;

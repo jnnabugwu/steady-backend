@@ -6,6 +6,7 @@ import type { Deps } from "../deps.js";
 import { encodeEvent, HTTP_STATUS, readBody, SSE_HEADERS, sseError, type CoachEvent, type ErrorCode } from "../http.js";
 import type { LogEntry } from "../log.js";
 import { checkDailyLimits } from "../rate-limit.js";
+import { checkSubscription } from "../subscription/subscription.js";
 import { classifyUpstreamError, describeUpstreamError } from "../upstream.js";
 
 /**
@@ -63,7 +64,7 @@ function usageFields(message: BetaMessage): Partial<LogEntry> {
 }
 
 /**
- * `POST /api/coach/reply`: verify, validate, cap, then stream the coach's
+ * `POST /api/coach/reply`: verify, validate, check the subscription, cap, then stream the coach's
  * reply as SSE (README.md, "API contract").
  *
  * Errors before the reply starts are a single `error` event with the code's
@@ -105,6 +106,9 @@ export async function handleReply(request: Request, deps: Deps): Promise<Respons
     const parsed = parseCoachRequest(text);
     if (!parsed.ok) return reject("bad_request", parsed.reason);
     fields.kind = parsed.request.kind;
+
+    const gate = await checkSubscription(parsed.request.subscription, auth, deps, fields);
+    if (!gate.allow) return reject(gate.code);
 
     const limit = await checkDailyLimits(deps.store(), auth.subject, deps.config, deps.now());
     if (!limit.ok) return reject("rate_limited", limit.scope, limit.retryAfter);

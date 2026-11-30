@@ -1,5 +1,5 @@
 import { Redis } from "@upstash/redis";
-import type { CounterResult, ProxyStore, StoredKey } from "./store.js";
+import type { BindResult, CounterResult, ProxyStore, StoredKey } from "./store.js";
 
 /**
  * Compare-and-set for an assertion counter: the new counter must be strictly
@@ -16,9 +16,27 @@ redis.call('EXPIRE', KEYS[1], ARGV[2])
 return 1
 `;
 
+/**
+ * Binds an attested key to a subscription: a sorted set of key hashes scored
+ * by last use. Drops members idle past the cutoff, refreshes a member already
+ * there, and adds a new one only while there's room. Lua, so the count and
+ * the add are one atomic step.
+ * ARGV: member, cutoff ms, now ms, max, idle ms. Returns 1 bound, 0 full.
+ */
+const BIND_SUBSCRIPTION_KEY = `
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', ARGV[2])
+if not redis.call('ZSCORE', KEYS[1], ARGV[1]) and redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[4]) then
+  return 0
+end
+redis.call('ZADD', KEYS[1], ARGV[3], ARGV[1])
+redis.call('PEXPIRE', KEYS[1], ARGV[5])
+return 1
+`;
+
 const challengeKey = (challenge: string) => `attest:challenge:${challenge}`;
 const keyKey = (keyId: string) => `attest:key:${keyId}`;
 const dailyKey = (key: string) => `coach:count:${key}`;
+const subscriptionKeysKey = (subscriptionId: string) => `sub:keys:${subscriptionId}`;
 
 /**
  * A hash read with HGETALL, as field → value. Takes the flat array Upstash
@@ -88,5 +106,22 @@ export class UpstashStore implements ProxyStore {
       .expireat(dailyKey(key), expireAtUnixSeconds)
       .exec<[number, number]>();
     return Number(count);
+  }
+
+  async bindSubscriptionKey(
+    subscriptionId: string,
+    member: string,
+    nowMs: number,
+    max: number,
+    idleMs: number,
+  ): Promise<BindResult> {
+    const result = Number(
+      await this.redis.eval(
+        BIND_SUBSCRIPTION_KEY,
+        [subscriptionKeysKey(subscriptionId)],
+        [member, String(nowMs - idleMs), String(nowMs), String(max), String(idleMs)],
+      ),
+    );
+    return result === 1 ? "bound" : "full";
   }
 }

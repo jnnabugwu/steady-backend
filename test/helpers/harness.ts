@@ -1,5 +1,5 @@
 import { readConfig, type Config } from "../../src/config.js";
-import type { Deps } from "../../src/deps.js";
+import { appStoreVerifier, type Deps } from "../../src/deps.js";
 import type { LogEntry } from "../../src/log.js";
 import { MemoryStore } from "../../src/store/memory.js";
 import { FakeUpstream } from "./fake-upstream.js";
@@ -30,17 +30,27 @@ export function testConfig(env: Record<string, string> = {}): Config {
 }
 
 export function makeDeps(
-  options: { env?: Record<string, string>; upstream?: FakeUpstream; roots?: string[]; now?: Date } = {},
+  options: {
+    env?: Record<string, string>;
+    upstream?: FakeUpstream;
+    roots?: string[];
+    /** Trusted App Store roots (a test CA's PEM). Without them no proof verifies. */
+    storeRoots?: string[];
+    now?: Date;
+  } = {},
 ): TestDeps {
+  const config = testConfig(options.env);
+  const subscriptions = appStoreVerifier(config, options.storeRoots ?? []);
   const clock = { now: options.now ?? TEST_NOW };
   const memory = new MemoryStore(() => clock.now.getTime());
   const fake = options.upstream ?? new FakeUpstream();
   const logs: LogEntry[] = [];
   let counter = 0;
   return {
-    config: testConfig(options.env),
+    config,
     store: () => memory,
     upstream: () => fake,
+    subscriptions: () => subscriptions,
     appleRoots: options.roots ?? [],
     now: () => clock.now,
     randomBytes: (size) => {
