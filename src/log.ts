@@ -41,7 +41,7 @@ export interface LogEntry {
   /**
    * What the subscription check found: `verified`, `none` (no proof sent),
    * `bypass`, `device_limit`, `store_not_entitled` (the store's recheck said
-   * refunded or ended), or why a proof didn't count (`SubscriptionFailure`).
+   * not entitled: refunded, expired or in billing retry), or why a proof didn't count (`SubscriptionFailure`).
    */
   subscription?: string;
   /** `shortHash` of the subscription id. Never the transaction id itself. */
@@ -50,8 +50,10 @@ export interface LogEntry {
   subEnv?: string;
   /**
    * The daily store recheck, when it ran: `entitled`, `not_entitled`,
-   * `unknown` (the store didn't answer), or `not_configured` (no In-App
-   * Purchase key in this deployment).
+   * `unknown` (the store didn't answer), `not_configured` (no In-App
+   * Purchase key in this deployment), `in_flight` (another request was
+   * already asking) or `cache_error` (Redis failed). The last three let the
+   * signed transaction decide.
    */
   recheck?: string;
   /** Something to look at, from a fixed list: `global_daily_limit` (a subscriber's request went past it). */

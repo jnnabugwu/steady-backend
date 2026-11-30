@@ -51,6 +51,12 @@ export interface ProxyStore {
   /** Caches a store status for `key`, for `ttlSeconds`. */
   putSubscriptionStatus(key: string, status: CachedStatus, ttlSeconds: number): Promise<void>;
   /**
+   * Claims the store recheck for `key` for `ttlSeconds`: `true` for the one
+   * caller that gets it, `false` while another's claim stands. Atomic, so
+   * concurrent requests after the cache expires ask the store only once.
+   */
+  claimSubscriptionStatusCheck(key: string, ttlSeconds: number): Promise<boolean>;
+  /**
    * Records that `member` (an attested key's hash) used subscription
    * `subscriptionId` at `nowMs`. Members unused for `idleMs` are dropped
    * first. A member already there is refreshed; a new one is added unless

@@ -391,11 +391,16 @@ Server API (**Get All Subscription Statuses**, with the In-App Purchase key;
 `4` billing grace period count; `2` expired, `3` billing retry and `5` revoked (refunded)
 don't. The answer is cached in Redis for 24 hours (`sub:status:<subscription>:<transaction>`).
 Keyed by the transaction, so someone who buys again after a refund is asked about afresh, not
-refused for a day. One request a day per subscriber is far under Apple's limits (50 a second;
-a tenth of that in sandbox).
+refused for a day. Only one request asks when the cache expires: it claims the recheck in
+Redis first (`sub:status-claim:…`, `SET NX`, 10 seconds), and a request that finds the claim
+taken lets the signed transaction decide (`recheck: "in_flight"`). One request a day per
+subscriber is far under Apple's limits (50 a second; a tenth of that in sandbox).
 
 - **Apple not answering** (a timeout after 3 s, an error status, a network failure) is
   `unknown`: the signed transaction alone decides, and Apple isn't asked again for an hour.
+- **Redis failing** (reading or claiming the cache) is `unknown` too, logged
+  `recheck: "cache_error"`: the cache never fails a valid proof. A failed cache write is
+  ignored; the next request asks again once the claim lapses.
 - **No In-App Purchase key** in the deployment (`APPLE_IAP_*` unset, e.g. Preview): the
   recheck is skipped and logged `recheck: "not_configured"`.
 - It adds Apple's round trip (typically well under a second) to one request per
@@ -484,8 +489,10 @@ Anthropic (`preStreamMs`: body, Redis and verification) and from then to the fir
 upstream error's class and status, whether the app cancelled, and what the subscription
 check found: `subscription` (`verified`, `none`, `bypass`, `device_limit`, or why a proof
 didn't count: `expired`, `revoked`, `product`, `app`, `environment`, `signature`,
-`malformed`; or `store_not_entitled` when the daily recheck says refunded or ended), the
-recheck when it ran (`recheck`: `entitled`, `not_entitled`, `unknown`, `not_configured`), a 12-hex-char hash of the subscription id (`sub`) and its environment
+`malformed`; or `store_not_entitled` when the daily recheck says `not_entitled`: refunded,
+expired or in billing retry), the recheck when it ran (`recheck`: `entitled`,
+`not_entitled`, `unknown`, `not_configured`, `in_flight` when another request was already
+asking Apple, `cache_error` when Redis failed), a 12-hex-char hash of the subscription id (`sub`) and its environment
 (`subEnv`), `alert` (`global_daily_limit`), and `refunded` when a failed reply's counts were
 given back.
 

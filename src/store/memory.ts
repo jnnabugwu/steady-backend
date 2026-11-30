@@ -77,6 +77,12 @@ export class MemoryStore implements ProxyStore {
     return Promise.resolve();
   }
 
+  claimSubscriptionStatusCheck(key: string, ttlSeconds: number): Promise<boolean> {
+    if (this.read(`substatus-claim:${key}`) !== undefined) return Promise.resolve(false);
+    this.write(`substatus-claim:${key}`, 1, this.nowMs() + ttlSeconds * 1000);
+    return Promise.resolve(true);
+  }
+
   bindSubscriptionKey(subscriptionId: string, member: string, nowMs: number, max: number, idleMs: number): Promise<BindResult> {
     const key = `subkeys:${subscriptionId}`;
     const members = new Map(this.read<Map<string, number>>(key) ?? []);

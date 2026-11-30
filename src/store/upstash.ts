@@ -49,6 +49,7 @@ const keyKey = (keyId: string) => `attest:key:${keyId}`;
 const dailyKey = (key: string) => `coach:count:${key}`;
 const subscriptionKeysKey = (subscriptionId: string) => `sub:keys:${subscriptionId}`;
 const subscriptionStatusKey = (key: string) => `sub:status:${key}`;
+const subscriptionStatusClaimKey = (key: string) => `sub:status-claim:${key}`;
 const CACHED_STATUSES: readonly string[] = ["entitled", "not_entitled", "unknown"] satisfies CachedStatus[];
 
 /**
@@ -132,6 +133,11 @@ export class UpstashStore implements ProxyStore {
 
   async putSubscriptionStatus(key: string, status: CachedStatus, ttlSeconds: number): Promise<void> {
     await this.redis.set(subscriptionStatusKey(key), status, { ex: ttlSeconds });
+  }
+
+  async claimSubscriptionStatusCheck(key: string, ttlSeconds: number): Promise<boolean> {
+    // SET NX answers "OK" when set, null when the claim already stands.
+    return (await this.redis.set(subscriptionStatusClaimKey(key), 1, { nx: true, ex: ttlSeconds })) === "OK";
   }
 
   async bindSubscriptionKey(

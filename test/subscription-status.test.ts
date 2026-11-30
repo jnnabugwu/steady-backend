@@ -164,6 +164,47 @@ describe("the daily recheck in checkSubscription", () => {
     expect(asked).toHaveLength(2);
   });
 
+  test("concurrent requests when the cache is empty ask Apple once", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let calls = 0;
+    const source: SubscriptionStatusSource = {
+      status: async () => {
+        calls += 1;
+        await gate;
+        return "entitled";
+      },
+    };
+    const deps = makeDeps({ env: REQUIRED, storeRoots: [store.rootPem], status: source });
+    const first = check(deps);
+    const second = check(deps, {});
+    // Let both reach the store before Apple answers.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    release();
+    const results = await Promise.all([first, second]);
+    expect(calls).toBe(1);
+    expect(results.map((r) => r.result.allow)).toEqual([true, true]);
+    expect(results.map((r) => r.fields.recheck).sort()).toEqual(["entitled", "in_flight"]);
+  });
+
+  test("a Redis failure never fails a valid proof: the signed transaction decides", async () => {
+    const { source, asked } = scripted("not_entitled");
+    const deps = makeDeps({ env: REQUIRED, storeRoots: [store.rootPem], status: source });
+    deps.memory.getSubscriptionStatus = () => Promise.reject(new Error("redis down"));
+    expect(await check(deps)).toMatchObject({ result: { allow: true }, fields: { recheck: "cache_error", subscription: "verified" } });
+    expect(asked).toHaveLength(0);
+  });
+
+  test("a failed cache write still uses Apple's answer", async () => {
+    const { source } = scripted("not_entitled");
+    const deps = makeDeps({ env: REQUIRED, storeRoots: [store.rootPem], status: source });
+    deps.memory.putSubscriptionStatus = () => Promise.reject(new Error("redis down"));
+    expect(await check(deps)).toMatchObject({
+      result: { allow: false, code: "not_subscribed" },
+      fields: { recheck: "not_entitled" },
+    });
+  });
+
   test("without an In-App Purchase key the recheck is skipped, and logged as such", async () => {
     const deps = makeDeps({ env: REQUIRED, storeRoots: [store.rootPem] });
     expect(await check(deps)).toMatchObject({ result: { allow: true }, fields: { recheck: "not_configured" } });
@@ -188,6 +229,23 @@ describe("the daily recheck in checkSubscription", () => {
 });
 
 describe("UpstashStore subscription status", () => {
+  test("the recheck claim is SET NX with a TTL: OK is claimed, null is taken", async () => {
+    const replies: unknown[] = ["OK", null];
+    const sent: unknown[] = [];
+    vi.stubGlobal("fetch", (url: unknown, init?: RequestInit) => {
+      const pipelined = String(url).endsWith("/pipeline");
+      const body = JSON.parse(init?.body as string) as unknown[];
+      const commands = pipelined ? body : [body];
+      sent.push(...commands);
+      const results = commands.map(() => ({ result: replies.shift() }));
+      return Promise.resolve(new Response(JSON.stringify(pipelined ? results : results[0]), { status: 200 }));
+    });
+    const upstash = new UpstashStore("https://example.upstash.io", "token");
+    expect(await upstash.claimSubscriptionStatusCheck("s:t", 10)).toBe(true);
+    expect(await upstash.claimSubscriptionStatusCheck("s:t", 10)).toBe(false);
+    expect(sent[0]).toEqual(["set", "sub:status-claim:s:t", 1, "nx", "ex", 10]);
+  });
+
   test("reads back only a known status; anything else is a miss", async () => {
     const replies: unknown[] = ["not_entitled", "garbage", null];
     vi.stubGlobal("fetch", (url: unknown, init?: RequestInit) => {

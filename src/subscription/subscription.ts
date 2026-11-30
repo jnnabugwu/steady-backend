@@ -75,6 +75,12 @@ export const STATUS_RECHECK_SECONDS = 24 * 60 * 60;
 export const STATUS_UNKNOWN_SECONDS = 60 * 60;
 
 /**
+ * How long one request's claim on a recheck stands: past the status
+ * request's 3 s timeout, so the claim outlives the call it guards.
+ */
+export const STATUS_CLAIM_SECONDS = 10;
+
+/**
  * How many App Attest keys may share one subscription. Reinstalls and new
  * phones make new keys, and App Store 3.1.2(a) wants a subscription to work
  * on all of a person's devices, so it's generous; it stops one purchase being
@@ -159,7 +165,11 @@ export async function checkSubscription(
  * purchase after a refund is asked about afresh rather than refused for a
  * day. When the store can't be asked (no In-App Purchase key in this
  * deployment, an outage, a timeout), the answer is `unknown` and the signed
- * transaction alone decides.
+ * transaction alone decides. The same goes for a Redis error (the cache is
+ * an optimisation, never a reason to fail a valid proof) and for a request
+ * that finds another already asking the store (single-flight: one call to
+ * Apple per transaction, however many requests arrive when the cache
+ * expires).
  */
 async function recheckStatus(
   subscription: VerifiedSubscription,
@@ -173,11 +183,24 @@ async function recheckStatus(
   }
   const store = deps.store();
   const key = `${subscription.id}:${subscription.transactionId}`;
-  const cached = await store.getSubscriptionStatus(key);
-  if (cached !== null) return cached;
+  try {
+    const cached = await store.getSubscriptionStatus(key);
+    if (cached !== null) return cached;
+    if (!(await store.claimSubscriptionStatusCheck(key, STATUS_CLAIM_SECONDS))) {
+      fields.recheck = "in_flight";
+      return "unknown";
+    }
+  } catch {
+    fields.recheck = "cache_error";
+    return "unknown";
+  }
 
   const answer = await source.status(subscription);
   fields.recheck = answer;
-  await store.putSubscriptionStatus(key, answer, answer === "unknown" ? STATUS_UNKNOWN_SECONDS : STATUS_RECHECK_SECONDS);
+  try {
+    await store.putSubscriptionStatus(key, answer, answer === "unknown" ? STATUS_UNKNOWN_SECONDS : STATUS_RECHECK_SECONDS);
+  } catch {
+    // Not cached: the next request asks again once the claim lapses.
+  }
   return answer;
 }
