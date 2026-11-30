@@ -176,10 +176,19 @@ describe("the daily recheck in checkSubscription", () => {
       },
     };
     const deps = makeDeps({ env: REQUIRED, storeRoots: [store.rootPem], status: source });
+    // Apple answers only once both requests have tried to claim the recheck.
+    let bothClaimed!: () => void;
+    const claimed = new Promise<void>((resolve) => (bothClaimed = resolve));
+    let claims = 0;
+    const claim = deps.memory.claimSubscriptionStatusCheck.bind(deps.memory);
+    deps.memory.claimSubscriptionStatusCheck = async (key, ttl) => {
+      const result = await claim(key, ttl);
+      if (++claims === 2) bothClaimed();
+      return result;
+    };
     const first = check(deps);
     const second = check(deps, {});
-    // Let both reach the store before Apple answers.
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await claimed;
     release();
     const results = await Promise.all([first, second]);
     expect(calls).toBe(1);
