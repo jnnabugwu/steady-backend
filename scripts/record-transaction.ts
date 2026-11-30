@@ -1,8 +1,12 @@
 /**
- * Records a real sandbox transaction, signed by Apple, as a test fixture:
- * `test/fixtures/sandbox-transaction.json`. `test/app-store.test.ts` then
- * verifies it against the pinned Apple Root CA - G3, which is the check our
- * own test CA can't make (it only encodes our reading of Apple's format).
+ * Records a real sandbox transaction, signed by Apple, and Apple's status
+ * reply for it, as test fixtures:
+ * - `test/fixtures/sandbox-transaction.json`: `test/app-store.test.ts`
+ *   verifies it against the pinned Apple Root CA - G3, which is the check our
+ *   own test CA can't make (it only encodes our reading of Apple's format).
+ * - `test/fixtures/sandbox-status.json`: the Get All Subscription Statuses
+ *   reply, which `test/subscription-status.test.ts` reads the way the daily
+ *   recheck does.
  *
  * Asks Apple's App Store Server API (Get All Subscription Statuses, sandbox)
  * for the subscription that `<transaction-id>` belongs to, with the
@@ -30,6 +34,7 @@ import { AppStoreVerifier } from "../src/subscription/app-store.js";
 
 const BUNDLE_ID = "com.jmagic.steady";
 const OUT = new URL("../test/fixtures/sandbox-transaction.json", import.meta.url);
+const STATUS_OUT = new URL("../test/fixtures/sandbox-status.json", import.meta.url);
 
 const [transactionId] = process.argv.slice(2);
 const keyPath = process.env.APPLE_IAP_PRIVATE_KEY_PATH?.replace(/^~(?=\/)/, homedir());
@@ -56,6 +61,7 @@ if (signedTransaction === undefined) {
 }
 
 const payload = JSON.parse(Buffer.from(signedTransaction.split(".")[1] ?? "", "base64url").toString("utf8")) as {
+  originalTransactionId?: string;
   productId?: string;
   environment?: string;
   expiresDate?: number;
@@ -76,3 +82,8 @@ console.log(`proxy's check: ${check.ok ? "verified" : `failed (${check.reason})`
 mkdirSync(new URL(".", OUT), { recursive: true });
 writeFileSync(OUT, `${JSON.stringify({ signedTransaction, recordedAt: new Date().toISOString() }, null, 2)}\n`);
 console.log(`wrote ${OUT.pathname}`);
+writeFileSync(
+  STATUS_OUT,
+  `${JSON.stringify({ originalTransactionId: payload.originalTransactionId, response: statuses, recordedAt: new Date().toISOString() }, null, 2)}\n`,
+);
+console.log(`wrote ${STATUS_OUT.pathname}`);

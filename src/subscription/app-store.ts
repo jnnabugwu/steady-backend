@@ -102,6 +102,8 @@ export class AppStoreVerifier implements SubscriptionVerifier {
       ok: true,
       // Sandbox and production transaction ids are separate number spaces.
       id: `app_store:${sandbox ? "sandbox" : "production"}:${originalTransactionId}`,
+      storeSubscriptionId: originalTransactionId,
+      transactionId: transaction.transactionId ?? originalTransactionId,
       entitledUntil: expiresDate,
       environment: sandbox ? "sandbox" : "production",
     };

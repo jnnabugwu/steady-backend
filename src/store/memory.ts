@@ -1,4 +1,4 @@
-import type { BindResult, CounterResult, ProxyStore, StoredKey } from "./store.js";
+import type { BindResult, CachedStatus, CounterResult, ProxyStore, StoredKey } from "./store.js";
 
 /**
  * An in-memory `ProxyStore` with the same semantics as the Upstash one,
@@ -65,6 +65,15 @@ export class MemoryStore implements ProxyStore {
     const count = this.read<number>(`daily:${key}`);
     const existing = this.values.get(`daily:${key}`);
     if (count !== undefined && count > 0 && existing !== undefined) this.write(`daily:${key}`, count - 1, existing.expiresAt);
+    return Promise.resolve();
+  }
+
+  getSubscriptionStatus(key: string): Promise<CachedStatus | null> {
+    return Promise.resolve(this.read<CachedStatus>(`substatus:${key}`) ?? null);
+  }
+
+  putSubscriptionStatus(key: string, status: CachedStatus, ttlSeconds: number): Promise<void> {
+    this.write(`substatus:${key}`, status, this.nowMs() + ttlSeconds * 1000);
     return Promise.resolve();
   }
 

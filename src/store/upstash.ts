@@ -1,5 +1,5 @@
 import { Redis } from "@upstash/redis";
-import type { BindResult, CounterResult, ProxyStore, StoredKey } from "./store.js";
+import type { BindResult, CachedStatus, CounterResult, ProxyStore, StoredKey } from "./store.js";
 
 /**
  * Compare-and-set for an assertion counter: the new counter must be strictly
@@ -48,6 +48,8 @@ const challengeKey = (challenge: string) => `attest:challenge:${challenge}`;
 const keyKey = (keyId: string) => `attest:key:${keyId}`;
 const dailyKey = (key: string) => `coach:count:${key}`;
 const subscriptionKeysKey = (subscriptionId: string) => `sub:keys:${subscriptionId}`;
+const subscriptionStatusKey = (key: string) => `sub:status:${key}`;
+const CACHED_STATUSES: readonly string[] = ["entitled", "not_entitled", "unknown"] satisfies CachedStatus[];
 
 /**
  * A hash read with HGETALL, as field → value. Takes the flat array Upstash
@@ -121,6 +123,15 @@ export class UpstashStore implements ProxyStore {
 
   async decrementDaily(key: string): Promise<void> {
     await this.redis.eval(DECREMENT_COUNT, [dailyKey(key)], []);
+  }
+
+  async getSubscriptionStatus(key: string): Promise<CachedStatus | null> {
+    const value = await this.redis.get<string>(subscriptionStatusKey(key));
+    return typeof value === "string" && CACHED_STATUSES.includes(value) ? (value as CachedStatus) : null;
+  }
+
+  async putSubscriptionStatus(key: string, status: CachedStatus, ttlSeconds: number): Promise<void> {
+    await this.redis.set(subscriptionStatusKey(key), status, { ex: ttlSeconds });
   }
 
   async bindSubscriptionKey(

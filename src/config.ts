@@ -44,6 +44,12 @@ export interface Config {
   appAppleId: number;
   /** Whether sandbox purchases count (`APP_STORE_ACCEPT_SANDBOX`, default true: App Review buys in sandbox). */
   acceptSandbox: boolean;
+  /**
+   * The In-App Purchase key, for the daily status recheck: set only when all
+   * three of `APPLE_IAP_PRIVATE_KEY`, `APPLE_IAP_KEY_ID` and
+   * `APPLE_IAP_ISSUER_ID` are. Without it the recheck is skipped.
+   */
+  inAppPurchaseKey: { privateKey: string; keyId: string; issuerId: string } | undefined;
 }
 
 /** The coach's subscription products (steady: `SteadySubscriptionIds`). */
@@ -80,6 +86,18 @@ function positiveInt(env: Env, name: string, fallback: number): number {
   return Number(raw);
 }
 
+/**
+ * The In-App Purchase key, or `undefined` unless all three parts are set. A
+ * key pasted with literal `\n`s instead of line breaks is accepted too.
+ */
+function inAppPurchaseKey(env: Env): Config["inAppPurchaseKey"] {
+  const privateKey = nonEmpty(env.APPLE_IAP_PRIVATE_KEY)?.replaceAll("\\n", "\n");
+  const keyId = nonEmpty(env.APPLE_IAP_KEY_ID);
+  const issuerId = nonEmpty(env.APPLE_IAP_ISSUER_ID);
+  if (privateKey === undefined || keyId === undefined || issuerId === undefined) return undefined;
+  return { privateKey, keyId, issuerId };
+}
+
 export function readConfig(env: Env): Config {
   const attestEnv = nonEmpty(env.APP_ATTEST_ENV) ?? "production";
   if (attestEnv !== "production" && attestEnv !== "development") {
@@ -111,5 +129,6 @@ export function readConfig(env: Env): Config {
     bundleId,
     appAppleId: positiveInt(env, "APP_APPLE_ID", DEFAULT_APP_APPLE_ID),
     acceptSandbox: acceptSandbox === "true",
+    inAppPurchaseKey: inAppPurchaseKey(env),
   };
 }

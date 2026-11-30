@@ -38,20 +38,41 @@ export type SubscriptionFailure =
   /** Past its `expiresDate`. */
   | "expired";
 
-export type SubscriptionCheck =
-  | {
-      ok: true;
-      /** Stable per subscription across renewals and devices: the store plus its original transaction id. */
-      id: string;
-      /** When this proof stops counting, epoch ms. */
-      entitledUntil: number;
-      environment: "production" | "sandbox";
-    }
-  | { ok: false; reason: SubscriptionFailure };
+/** A proof that verified. */
+export interface VerifiedSubscription {
+  /** Stable per subscription across renewals and devices: the store, its environment and `storeSubscriptionId`. */
+  id: string;
+  /** The store's own id for the subscription (the App Store's original transaction id). */
+  storeSubscriptionId: string;
+  /** This proof's own transaction id: a renewal or a new purchase has a new one. */
+  transactionId: string;
+  /** When this proof stops counting, epoch ms. */
+  entitledUntil: number;
+  environment: "production" | "sandbox";
+}
+
+export type SubscriptionCheck = ({ ok: true } & VerifiedSubscription) | { ok: false; reason: SubscriptionFailure };
 
 export interface SubscriptionVerifier {
   verify(proof: SubscriptionProof, now: Date): Promise<SubscriptionCheck>;
 }
+
+/** The store's current answer for a subscription, or `unknown` when it couldn't be asked. */
+export type StatusAnswer = "entitled" | "not_entitled" | "unknown";
+
+/** Asks the store for a subscription's current status (`app-store-status.ts`). */
+export interface SubscriptionStatusSource {
+  status(subscription: VerifiedSubscription): Promise<StatusAnswer>;
+}
+
+/**
+ * How long the store's answer is kept: the daily recheck. A refund shows up
+ * within this long of going through.
+ */
+export const STATUS_RECHECK_SECONDS = 24 * 60 * 60;
+
+/** How long an `unknown` (the store didn't answer) is kept, so an outage isn't asked again on every request. */
+export const STATUS_UNKNOWN_SECONDS = 60 * 60;
 
 /**
  * How many App Attest keys may share one subscription. Reinstalls and new
@@ -78,8 +99,10 @@ export type SubscriptionGate =
  *
  * - The dev bypass (Simulator, never production) skips the check: the
  *   Simulator can't produce a transaction Apple signed.
- * - Otherwise the proof is verified and the attested key is bound to the
- *   subscription, at most `MAX_KEYS_PER_SUBSCRIPTION` keys each.
+ * - Otherwise the proof is verified, the store's current status is checked
+ *   about daily (`recheckStatus`: catches a refund the signed transaction
+ *   can't show), and the attested key is bound to the subscription, at most
+ *   `MAX_KEYS_PER_SUBSCRIPTION` keys each.
  * - When `COACH_REQUIRE_SUBSCRIPTION` is off, nothing here refuses a request:
  *   it only verifies and logs (shadow mode), so the check can be watched on
  *   real traffic before it's switched on.
@@ -108,6 +131,11 @@ export async function checkSubscription(
   fields.sub = shortHash(check.id);
   fields.subEnv = check.environment;
 
+  if ((await recheckStatus(check, deps, fields)) === "not_entitled") {
+    fields.subscription = "store_not_entitled";
+    return required ? { allow: false, code: "not_subscribed" } : { allow: true, subscriber: null };
+  }
+
   const bound = await deps
     .store()
     .bindSubscriptionKey(
@@ -123,4 +151,33 @@ export async function checkSubscription(
   }
   fields.subscription = "verified";
   return { allow: true, subscriber: { id: check.id } };
+}
+
+/**
+ * The store's current status for this proof, at most once a day per
+ * transaction (cached in Redis). Keyed by the proof's transaction, so a new
+ * purchase after a refund is asked about afresh rather than refused for a
+ * day. When the store can't be asked (no In-App Purchase key in this
+ * deployment, an outage, a timeout), the answer is `unknown` and the signed
+ * transaction alone decides.
+ */
+async function recheckStatus(
+  subscription: VerifiedSubscription,
+  deps: Deps,
+  fields: Partial<LogEntry>,
+): Promise<StatusAnswer> {
+  const source = deps.subscriptionStatus();
+  if (source === null) {
+    fields.recheck = "not_configured";
+    return "unknown";
+  }
+  const store = deps.store();
+  const key = `${subscription.id}:${subscription.transactionId}`;
+  const cached = await store.getSubscriptionStatus(key);
+  if (cached !== null) return cached;
+
+  const answer = await source.status(subscription);
+  fields.recheck = answer;
+  await store.putSubscriptionStatus(key, answer, answer === "unknown" ? STATUS_UNKNOWN_SECONDS : STATUS_RECHECK_SECONDS);
+  return answer;
 }

@@ -16,6 +16,9 @@ export type CounterResult = "advanced" | "stale" | "unknown";
 
 export type BindResult = "bound" | "full";
 
+/** A store's answer about a subscription, as cached (`StatusAnswer`). */
+export type CachedStatus = "entitled" | "not_entitled" | "unknown";
+
 export interface ProxyStore {
   /** Stores a one-time challenge for `ttlSeconds`. */
   putChallenge(challenge: string, ttlSeconds: number): Promise<void>;
@@ -43,6 +46,10 @@ export interface ProxyStore {
    * back. Does nothing if the counter has expired or is already 0. Atomic.
    */
   decrementDaily(key: string): Promise<void>;
+  /** The cached store status for `key` (a subscription and transaction), or `null`. */
+  getSubscriptionStatus(key: string): Promise<CachedStatus | null>;
+  /** Caches a store status for `key`, for `ttlSeconds`. */
+  putSubscriptionStatus(key: string, status: CachedStatus, ttlSeconds: number): Promise<void>;
   /**
    * Records that `member` (an attested key's hash) used subscription
    * `subscriptionId` at `nowMs`. Members unused for `idleMs` are dropped

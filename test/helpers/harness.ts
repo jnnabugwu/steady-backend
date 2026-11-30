@@ -1,5 +1,6 @@
 import { readConfig, type Config } from "../../src/config.js";
 import { appStoreVerifier, type Deps } from "../../src/deps.js";
+import type { SubscriptionStatusSource } from "../../src/subscription/subscription.js";
 import type { LogEntry } from "../../src/log.js";
 import { MemoryStore } from "../../src/store/memory.js";
 import { FakeUpstream } from "./fake-upstream.js";
@@ -36,6 +37,8 @@ export function makeDeps(
     roots?: string[];
     /** Trusted App Store roots (a test CA's PEM). Without them no proof verifies. */
     storeRoots?: string[];
+    /** The store's status API for the daily recheck. Default: none configured. */
+    status?: SubscriptionStatusSource;
     now?: Date;
   } = {},
 ): TestDeps {
@@ -51,6 +54,7 @@ export function makeDeps(
     store: () => memory,
     upstream: () => fake,
     subscriptions: () => subscriptions,
+    subscriptionStatus: () => options.status ?? null,
     appleRoots: options.roots ?? [],
     now: () => clock.now,
     randomBytes: (size) => {

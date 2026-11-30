@@ -382,9 +382,24 @@ Google Play one would be a second, picked by `subscription.store`.
    and `steady_yearly`, no `revocationDate`, and `expiresDate` still ahead.
 
 It runs **offline**: certificate dates are checked against the transaction's `signedDate`
-and nothing is fetched (no OCSP), so it adds no network call to a reply. A signed
-transaction stays valid until its `expiresDate`, so a refund before then isn't visible
-here; the daily status recheck (steady-backend#11) is what catches it.
+and nothing is fetched (no OCSP). A signed transaction stays valid until its `expiresDate`,
+so a refund before then isn't visible in it; the daily recheck is what catches that.
+
+**The daily recheck.** About once a day per transaction, the proxy asks Apple's App Store
+Server API (**Get All Subscription Statuses**, with the In-App Purchase key;
+`src/subscription/app-store-status.ts`) for the subscription's current status: `1` active and
+`4` billing grace period count; `2` expired, `3` billing retry and `5` revoked (refunded)
+don't. The answer is cached in Redis for 24 hours (`sub:status:<subscription>:<transaction>`).
+Keyed by the transaction, so someone who buys again after a refund is asked about afresh, not
+refused for a day. One request a day per subscriber is far under Apple's limits (50 a second;
+a tenth of that in sandbox).
+
+- **Apple not answering** (a timeout after 3 s, an error status, a network failure) is
+  `unknown`: the signed transaction alone decides, and Apple isn't asked again for an hour.
+- **No In-App Purchase key** in the deployment (`APPLE_IAP_*` unset, e.g. Preview): the
+  recheck is skipped and logged `recheck: "not_configured"`.
+- It adds Apple's round trip (typically well under a second) to one request per
+  subscriber per day.
 
 **One subscription, at most 5 devices.** A subscription's id is the store plus its
 original transaction id (the same across renewals and devices). Redis keeps a sorted set
@@ -408,7 +423,9 @@ chain is (`test/helpers/app-store-fixtures.ts`): that encodes our reading of App
 `scripts/record-transaction.ts` records a **real sandbox transaction signed by Apple** (from
 the App Store Server API, with the In-App Purchase key) into
 `test/fixtures/sandbox-transaction.json`, and the test verifies it against the real pinned
-root; until it's recorded, that test is skipped.
+root. The same script saves Apple's real status reply (`test/fixtures/sandbox-status.json`),
+which `test/subscription-status.test.ts` reads the way the recheck does. Until they're
+recorded, those tests are skipped.
 
 ## Cost caps and the kill switch
 
@@ -467,7 +484,8 @@ Anthropic (`preStreamMs`: body, Redis and verification) and from then to the fir
 upstream error's class and status, whether the app cancelled, and what the subscription
 check found: `subscription` (`verified`, `none`, `bypass`, `device_limit`, or why a proof
 didn't count: `expired`, `revoked`, `product`, `app`, `environment`, `signature`,
-`malformed`), a 12-hex-char hash of the subscription id (`sub`) and its environment
+`malformed`; or `store_not_entitled` when the daily recheck says refunded or ended), the
+recheck when it ran (`recheck`: `entitled`, `not_entitled`, `unknown`, `not_configured`), a 12-hex-char hash of the subscription id (`sub`) and its environment
 (`subEnv`), `alert` (`global_daily_limit`), and `refunded` when a failed reply's counts were
 given back.
 
@@ -502,6 +520,9 @@ lists the names.
 | `COACH_REQUIRE_SUBSCRIPTION` | unset (shadow mode); **`true` before 1.1.0 ships** | unset, or `true` to test | unset |
 | `APP_APPLE_ID` | unset (`6826394186`, Steady's App Store id) | same | same |
 | `APP_STORE_ACCEPT_SANDBOX` | unset (`true`: App Review buys in sandbox) | same | same |
+| `APPLE_IAP_PRIVATE_KEY` | the In-App Purchase key's whole `.p8` text (Sensitive) | unset, or the same to test the recheck | unset |
+| `APPLE_IAP_KEY_ID` | its 10-character Key ID (Sensitive) | as above | unset |
+| `APPLE_IAP_ISSUER_ID` | the App Store Connect Issuer ID (Sensitive) | as above | unset |
 
 - `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` are read first if present, for a
   database created outside the Marketplace.
@@ -510,6 +531,8 @@ lists the names.
   Production. Unset means `production`.
 - `APP_ATTEST_APP_ID`'s part after the team id is the bundle id the subscription check
   expects.
+- The daily recheck runs only when all three `APPLE_IAP_*` are set. The private key may have
+  real line breaks or literal `\n`s.
 - An unusable value (`APP_ATTEST_ENV=staging`, `COACH_DAILY_LIMIT=0`) fails every request
   with `server_error` rather than guessing.
 - Consider separate Upstash databases for Preview and Production, so test traffic doesn't
