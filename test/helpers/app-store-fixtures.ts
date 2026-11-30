@@ -44,8 +44,19 @@ export interface AppStoreFixture {
   rootPem: string;
   /** A signed transaction: an active monthly sandbox subscription unless overridden. */
   transaction(fields?: TransactionFields, options?: { signer?: AppStoreFixture; omitLeafMarker?: boolean }): Promise<string>;
-  /** Internal: the chain, so another fixture can sign with it. */
-  chain: { leafKey: CryptoKey; leaf: x509.X509Certificate; intermediate: x509.X509Certificate; root: x509.X509Certificate; intermediateKeys: CryptoKeyPair };
+  /**
+   * Internal: the chain, so another fixture can sign with it. `leafWithoutMarker` is the
+   * same leaf key certified by the same intermediate, without Apple's leaf marker, so
+   * `signer` and `omitLeafMarker` compose.
+   */
+  chain: {
+    leafKey: CryptoKey;
+    leaf: x509.X509Certificate;
+    leafWithoutMarker: x509.X509Certificate;
+    intermediate: x509.X509Certificate;
+    root: x509.X509Certificate;
+    intermediateKeys: CryptoKeyPair;
+  };
 }
 
 const b64url = (bytes: Uint8Array | string) => Buffer.from(bytes).toString("base64url");
@@ -100,11 +111,12 @@ export async function createAppStoreFixture(): Promise<AppStoreFixture> {
 
   const fixture: AppStoreFixture = {
     rootPem: root.toString("pem"),
-    chain: { leafKey: leafKeys.privateKey, leaf, intermediate, root, intermediateKeys },
+    chain: { leafKey: leafKeys.privateKey, leaf, leafWithoutMarker, intermediate, root, intermediateKeys },
 
     async transaction(fields = {}, options = {}) {
       const chain = options.signer?.chain ?? fixture.chain;
-      const signingLeaf = options.omitLeafMarker ? leafWithoutMarker : chain.leaf;
+      // From the signing chain, so the certificate always matches the signing key.
+      const signingLeaf = options.omitLeafMarker ? chain.leafWithoutMarker : chain.leaf;
       const now = TEST_NOW.getTime();
       const payload = {
         transactionId: "2000000999000002",

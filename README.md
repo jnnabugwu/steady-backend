@@ -8,7 +8,9 @@ stream Claude Opus 5.5 replies to the iPhone app.
   iPhone can use it.
 - Owns the coach's system prompt and guardrails, so a guardrail fix ships without App Review.
 - Keeps no conversation text: logs are metadata only (status, token counts, latency).
-- Checks the coach's subscription: Apple's signed transaction, verified on every request.
+- Checks the coach's subscription: Apple's signed transaction, verified whenever the app
+  sends one. Refusing requests without one is a switch (`COACH_REQUIRE_SUBSCRIPTION`), off
+  until every build sends it, and the Simulator's dev bypass skips the check.
 - Caps cost per device per day, with a global daily backstop and a kill switch.
 
 It's **stateless**: every request carries the whole conversation, and nothing about a
@@ -373,8 +375,10 @@ Google Play one would be a second, picked by `subscription.store`.
    (`src/subscription/apple-root.ts`, with its source URL and fingerprint; a test checks
    it), with Apple's marker extensions on the leaf and intermediate, and the ES256
    signature verifies.
-2. `bundleId` is Steady's, and `environment` is `Production` or `Sandbox`. Sandbox counts in
-   every deployment, Production included: **App Review and TestFlight buy in sandbox**.
+2. `bundleId` is Steady's, and `environment` is `Production` or `Sandbox`. Sandbox counts by
+   default, in every deployment, Production included: **App Review and TestFlight buy in
+   sandbox**. `APP_STORE_ACCEPT_SANDBOX=false` refuses it (`environment`), which would also
+   refuse App Review's purchases.
    Xcode's unsigned `Xcode` and `LocalTesting` transactions never count (Apple's library
    skips the signature for them, so they're refused before it).
 3. Then the coach's own checks: an `Auto-Renewable Subscription`, one of `steady_monthly`
@@ -383,7 +387,8 @@ Google Play one would be a second, picked by `subscription.store`.
 It runs **offline**: certificate dates are checked against the transaction's `signedDate`
 and nothing is fetched (no OCSP), so it adds no network call to a reply. A signed
 transaction stays valid until its `expiresDate`, so a refund before then isn't visible
-here; the daily status recheck (steady-backend#11) is what catches it.
+here. Catching it is a daily status recheck with Apple, which isn't built yet: it's
+[#15](https://github.com/jnnabugwu/steady-backend/pull/15), stacked on this change.
 
 **One subscription, at most 5 devices.** A subscription's id is the store plus its
 original transaction id (the same across renewals and devices). Redis keeps a sorted set
