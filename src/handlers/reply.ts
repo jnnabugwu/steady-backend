@@ -120,21 +120,30 @@ export async function handleReply(request: Request, deps: Deps): Promise<Respons
     if (!limit.ok) return reject("rate_limited", limit.scope, { retryAfter: limit.retryAfter, scope: limit.scope });
     if (limit.globalAlert) fields.alert = "global_daily_limit";
 
-    // A reply that fails doesn't count: give back what was counted, once.
-    let refunded = false;
+    // A reply that fails doesn't count: give back what was counted, at most
+    // once. Best-effort: `refunded` is logged only once the decrement is done.
+    let refundStarted = false;
     const refund = async () => {
-      if (refunded) return;
-      refunded = true;
-      fields.refunded = true;
+      if (refundStarted) return;
+      refundStarted = true;
       try {
         await refundCounts(store, limit.counted);
+        fields.refunded = true;
       } catch {
         // A count not given back costs the person one reply; the reply's
         // own failure is what the app needs to hear about.
+        fields.refunded = false;
       }
     };
 
-    return await streamReply(deps, buildCoachParams(parsed.request), log, fields, started, refund);
+    try {
+      return await streamReply(deps, buildCoachParams(parsed.request), log, fields, started, refund);
+    } catch (error) {
+      // A throw before the stream exists (building the prompt, or
+      // `deps.upstream()` with no API key) is a failed reply too.
+      await refund();
+      throw error;
+    }
   } catch {
     return reject("server_error");
   }
