@@ -8,9 +8,12 @@ stream Claude Opus 5.5 replies to the iPhone app.
   iPhone can use it.
 - Owns the coach's system prompt and guardrails, so a guardrail fix ships without App Review.
 - Keeps no conversation text: logs are metadata only (status, token counts, latency).
-- Checks the coach's subscription: Apple's signed transaction, verified on every request.
-- Holds subscribers to the paywall's limits (15 chat replies a day, the weekly check-in
-  on top), with a global daily backstop and a kill switch.
+- Checks the coach's subscription: Apple's signed transaction, verified whenever the app
+  sends one. Refusing requests without one is a switch (`COACH_REQUIRE_SUBSCRIPTION`), off
+  until every build sends it, and the Simulator's dev bypass skips the check.
+- Holds subscribers to the paywall's limits (15 chat replies a day, the weekly check-in on
+  its own allowance), with per-device limits otherwise, a global daily backstop and a kill
+  switch.
 
 It's **stateless**: every request carries the whole conversation, and nothing about a
 conversation is stored. Redis holds only one-time challenges, each attested key's public
@@ -374,8 +377,10 @@ Google Play one would be a second, picked by `subscription.store`.
    (`src/subscription/apple-root.ts`, with its source URL and fingerprint; a test checks
    it), with Apple's marker extensions on the leaf and intermediate, and the ES256
    signature verifies.
-2. `bundleId` is Steady's, and `environment` is `Production` or `Sandbox`. Sandbox counts in
-   every deployment, Production included: **App Review and TestFlight buy in sandbox**.
+2. `bundleId` is Steady's, and `environment` is `Production` or `Sandbox`. Sandbox counts by
+   default, in every deployment, Production included: **App Review and TestFlight buy in
+   sandbox**. `APP_STORE_ACCEPT_SANDBOX=false` refuses it (`environment`), which would also
+   refuse App Review's purchases.
    Xcode's unsigned `Xcode` and `LocalTesting` transactions never count (Apple's library
    skips the signature for them, so they're refused before it).
 3. Then the coach's own checks: an `Auto-Renewable Subscription`, one of `steady_monthly`
@@ -446,10 +451,12 @@ allowance covers all of a person's devices:
 
 - **Chat:** `COACH_CHAT_DAILY_LIMIT` replies per UTC day (default **15**). Past it:
   `rate_limited`, `scope: "chat"`, `retryAfter` to the next UTC midnight.
-- **The weekly check-in is guaranteed:** `weekly` and `summary` replies don't count against
-  chat, and have their own `COACH_WEEKLY_SESSION_LIMIT` per UTC week, Monday 00:00 to Monday
-  00:00 (default **40**; a session is about a dozen replies plus its summary). Past it:
-  `scope: "weekly"`, `retryAfter` to next Monday.
+- **The weekly check-in has its own allowance:** `weekly` and `summary` replies don't count
+  against chat, and share their own `COACH_WEEKLY_SESSION_LIMIT` per UTC week, Monday 00:00 to
+  Monday 00:00 (default **40**; a session is about a dozen replies plus its summary). It isn't
+  a guarantee: a week's weekly and summary replies all draw on the same 40, so using them up
+  (several sessions, say) blocks the check-in until Monday. Past it: `scope: "weekly"`,
+  `retryAfter` to next Monday.
 - **The global limit never refuses a subscriber.** Their requests still count towards
   `COACH_GLOBAL_DAILY_LIMIT`, but past it the log gets `alert: "global_daily_limit"` and the
   reply goes ahead. Set it well above subscribers × 15, and watch for the alert.
@@ -463,9 +470,11 @@ before:
   1,000), a backstop so a burst of new attestations can't run past the Console spend limit;
   `scope: "global"`. A device over its own limit doesn't use up the global allowance.
 
-**A failed reply doesn't count.** When the call to Anthropic fails (before any text or
-mid-stream, the deadline included) or ends on an unexpected stop reason, the counts it took
-are given back (`refunded: true` in the log). A refusal is the model's answer and counts; so
+**A failed reply doesn't count.** When the call to Anthropic fails (before it starts, before
+any text or mid-stream, the deadline included) or ends on an unexpected stop reason, the counts it took
+are given back, best-effort: `refunded: true` in the log once the counters are decremented,
+`refunded: false` if that failed (Redis unreachable, say), in which case the failed reply stays
+counted. A refusal is the model's answer and counts; so
 does a reply the app cancels, since its tokens were spent. A request refused for a limit
 doesn't stay counted either.
 
@@ -493,8 +502,8 @@ didn't count: `expired`, `revoked`, `product`, `app`, `environment`, `signature`
 expired or in billing retry), the recheck when it ran (`recheck`: `entitled`,
 `not_entitled`, `unknown`, `not_configured`, `in_flight` when another request was already
 asking Apple, `cache_error` when Redis failed), a 12-hex-char hash of the subscription id (`sub`) and its environment
-(`subEnv`), `alert` (`global_daily_limit`), and `refunded` when a failed reply's counts were
-given back.
+(`subEnv`), `alert` (`global_daily_limit`), and `refunded` for a failed reply: `true` when its counts were
+given back, `false` when giving them back failed.
 
 **Never logged:** request or response bodies, the week context, turns, reply text, the raw
 key id, attestation or assertion bytes, challenges, the bypass token, signed transactions

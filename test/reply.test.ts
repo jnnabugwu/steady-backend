@@ -289,11 +289,23 @@ describe("a failed reply doesn't count", () => {
     expect(await deviceCount(deps)).toBe(1);
   });
 
-  test("a failed refund doesn't change what the app hears", async () => {
+  test("a failed refund doesn't change what the app hears, and isn't logged as given back", async () => {
     const deps = makeDeps({ upstream: new FakeUpstream({ failOnStart: httpError(529, "overloaded_error") }) });
     deps.memory.decrementDaily = () => Promise.reject(new Error("redis down"));
     const events = await readSse(await handleReply(bypassRequest(chatBody()), deps));
     expect(events).toEqual([{ event: "error", data: { code: "upstream_unavailable" } }]);
+    expect(deps.logs[0]).toMatchObject({ refunded: false });
+  });
+
+  test("the upstream client failing to start (no API key): given back", async () => {
+    const deps = makeDeps();
+    deps.upstream = () => {
+      throw new Error("ANTHROPIC_API_KEY is not set");
+    };
+    const events = await readSse(await handleReply(bypassRequest(chatBody()), deps));
+    expect(events).toEqual([{ event: "error", data: { code: "server_error" } }]);
+    expect(await deviceCount(deps)).toBe(0);
+    expect(deps.logs[0]).toMatchObject({ code: "server_error", refunded: true });
   });
 });
 

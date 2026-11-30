@@ -1,4 +1,4 @@
-import { createHash, X509Certificate } from "node:crypto";
+import { createHash, verify as verifySignature, X509Certificate } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { beforeAll, describe, expect, test } from "vitest";
 import { readConfig, SUBSCRIPTION_PRODUCTS } from "../src/config.js";
@@ -91,6 +91,32 @@ describe("a transaction that doesn't count", () => {
 
   test("sandbox, where sandbox isn't accepted", async () => {
     expect(await verify(await store.transaction(), { acceptSandbox: false })).toEqual({ ok: false, reason: "environment" });
+  });
+});
+
+describe("the test fixture", () => {
+  // Our own CA, so these check the fixture, not Apple: a markerless leaf has to be a
+  // real certificate for the signing key, or the marker test passes for the wrong reason.
+  test("signer and omitLeafMarker compose: the leaf is the signer's, matches its key, and has no marker", async () => {
+    const jws = await store.transaction({}, { signer: other, omitLeafMarker: true });
+    const [header, payload, signature] = jws.split(".") as [string, string, string];
+    const { x5c } = JSON.parse(Buffer.from(header, "base64url").toString("utf8")) as { x5c: string[] };
+    const leaf = new X509Certificate(Buffer.from(x5c[0] ?? "", "base64"));
+    const intermediate = new X509Certificate(Buffer.from(x5c[1] ?? "", "base64"));
+    expect(leaf.checkIssued(intermediate)).toBe(true);
+    expect(leaf.verify(intermediate.publicKey)).toBe(true);
+    expect(intermediate.subject).toBe(new X509Certificate(Buffer.from(other.chain.intermediate.rawData)).subject);
+    expect(
+      verifySignature(
+        "sha256",
+        Buffer.from(`${header}.${payload}`),
+        { key: leaf.publicKey, dsaEncoding: "ieee-p1363" },
+        Buffer.from(signature, "base64url"),
+      ),
+    ).toBe(true);
+    expect(leaf.raw.includes(Buffer.from("2a864886f7636406 0b01".replace(/ /g, ""), "hex"))).toBe(false);
+    // And the verifier, trusting the signer's root, refuses it.
+    expect(await verify(jws, { roots: [other.rootPem] })).toEqual({ ok: false, reason: "signature" });
   });
 });
 

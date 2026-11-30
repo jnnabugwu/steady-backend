@@ -58,7 +58,7 @@ export interface LogEntry {
   recheck?: string;
   /** Something to look at, from a fixed list: `global_daily_limit` (a subscriber's request went past it). */
   alert?: string;
-  /** A failed reply's counts were given back. */
+  /** A failed reply's counts: `true` once given back, `false` if giving them back failed. */
   refunded?: boolean;
 }
 

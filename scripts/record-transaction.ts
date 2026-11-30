@@ -78,6 +78,12 @@ const verifier = new AppStoreVerifier({
 });
 const check = await verifier.verify({ store: "app_store", signedTransaction }, new Date((payload.expiresDate ?? 0) - 1000));
 console.log(`proxy's check: ${check.ok ? "verified" : `failed (${check.reason})`}`);
+if (!check.ok) {
+  // A fixture the proxy wouldn't accept would make the test that reads it fail for the
+  // wrong reason. Nothing is written; the previous fixture, if any, stays.
+  console.error("Not writing the fixture: the proxy's check didn't pass.");
+  process.exit(1);
+}
 
 mkdirSync(new URL(".", OUT), { recursive: true });
 writeFileSync(OUT, `${JSON.stringify({ signedTransaction, recordedAt: new Date().toISOString() }, null, 2)}\n`);
