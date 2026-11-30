@@ -6,7 +6,8 @@ import type { ProxyStore } from "./store/store.js";
 import { UpstashStore } from "./store/upstash.js";
 import { APPLE_ROOT_CA_G3_PEM } from "./subscription/apple-root.js";
 import { AppStoreVerifier } from "./subscription/app-store.js";
-import type { SubscriptionVerifier } from "./subscription/subscription.js";
+import { AppStoreStatusSource } from "./subscription/app-store-status.js";
+import type { SubscriptionStatusSource, SubscriptionVerifier } from "./subscription/subscription.js";
 import { anthropicUpstream, type CoachUpstream } from "./upstream.js";
 
 /**
@@ -21,6 +22,8 @@ export interface Deps {
   upstream(): CoachUpstream;
   /** Verifies subscription proofs. Production: against Apple Root CA - G3. */
   subscriptions(): SubscriptionVerifier;
+  /** The store's status API for the daily recheck, or `null` without an In-App Purchase key. */
+  subscriptionStatus(): SubscriptionStatusSource | null;
   /** Trusted App Attest roots, PEM. Production: Apple's root only. */
   appleRoots: readonly string[];
   now(): Date;
@@ -36,6 +39,8 @@ export function productionDeps(): Deps {
   let store: ProxyStore | undefined;
   let upstream: CoachUpstream | undefined;
   let subscriptions: SubscriptionVerifier | undefined;
+  const statusKey = config.inAppPurchaseKey;
+  const status = statusKey === undefined ? null : new AppStoreStatusSource(statusKey, config.bundleId);
   cached = {
     config,
     store() {
@@ -56,6 +61,7 @@ export function productionDeps(): Deps {
       subscriptions ??= appStoreVerifier(config, [APPLE_ROOT_CA_G3_PEM]);
       return subscriptions;
     },
+    subscriptionStatus: () => status,
     appleRoots: [APPLE_APP_ATTEST_ROOT_PEM],
     now: () => new Date(),
     randomBytes: (size) => new Uint8Array(randomBytes(size)),

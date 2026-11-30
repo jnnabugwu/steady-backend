@@ -179,6 +179,24 @@ describe("POST /api/coach/reply with the subscription required", () => {
     expect(response.status).toBe(401);
   });
 
+  test("limits are per subscription: past the chat limit, rate_limited with scope chat; the weekly check-in still works", async () => {
+    const deps = await registeredDeps();
+    deps.config.chatDailyLimit = 1;
+    const sent = await proof();
+    const first = await readSse(await handleReply(await signedReply(deps, chatBody({ subscription: sent }), 1), deps));
+    expect(first.at(-1)?.event).toBe("done");
+
+    const limited = await handleReply(await signedReply(deps, chatBody({ subscription: sent }), 2), deps);
+    expect(limited.status).toBe(429);
+    expect(await readSse(limited)).toEqual([
+      { event: "error", data: { code: "rate_limited", retryAfter: 12 * 3600, scope: "chat" } },
+    ]);
+
+    const weekly = chatBody({ kind: "weekly", turns: [{ role: "app", topic: "logging" }], subscription: sent });
+    const events = await readSse(await handleReply(await signedReply(deps, weekly, 3), deps));
+    expect(events.at(-1)?.event).toBe("done");
+  });
+
   test("the dev bypass still works without a proof", async () => {
     const deps = makeDeps({ env: REQUIRED });
     const events = await readSse(await handleReply(bypassRequest(chatBody()), deps));

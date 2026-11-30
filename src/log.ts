@@ -40,14 +40,26 @@ export interface LogEntry {
   cancelled?: boolean;
   /**
    * What the subscription check found: `verified`, `none` (no proof sent),
-   * `bypass`, `device_limit`, or why a proof didn't count
-   * (`SubscriptionFailure`).
+   * `bypass`, `device_limit`, `store_not_entitled` (the store's recheck said
+   * not entitled: refunded, expired or in billing retry), or why a proof didn't count (`SubscriptionFailure`).
    */
   subscription?: string;
   /** `shortHash` of the subscription id. Never the transaction id itself. */
   sub?: string;
   /** The verified subscription's environment: `production` or `sandbox`. */
   subEnv?: string;
+  /**
+   * The daily store recheck, when it ran: `entitled`, `not_entitled`,
+   * `unknown` (the store didn't answer), `not_configured` (no In-App
+   * Purchase key in this deployment), `in_flight` (another request was
+   * already asking) or `cache_error` (Redis failed). The last three let the
+   * signed transaction decide.
+   */
+  recheck?: string;
+  /** Something to look at, from a fixed list: `global_daily_limit` (a subscriber's request went past it). */
+  alert?: string;
+  /** A failed reply's counts: `true` once given back, `false` if giving them back failed. */
+  refunded?: boolean;
 }
 
 export type Logger = (entry: LogEntry) => void;

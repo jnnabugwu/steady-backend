@@ -40,6 +40,8 @@ describe("a transaction that counts", () => {
     expect(await verify(jws)).toEqual({
       ok: true,
       id: "app_store:sandbox:2000000999000001",
+      storeSubscriptionId: "2000000999000001",
+      transactionId: "2000000999000002",
       entitledUntil: TEST_NOW.getTime() + 6 * 24 * 60 * 60 * 1000,
       environment: "sandbox",
     });

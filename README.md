@@ -11,7 +11,9 @@ stream Claude Opus 5.5 replies to the iPhone app.
 - Checks the coach's subscription: Apple's signed transaction, verified whenever the app
   sends one. Refusing requests without one is a switch (`COACH_REQUIRE_SUBSCRIPTION`), off
   until every build sends it, and the Simulator's dev bypass skips the check.
-- Caps cost per device per day, with a global daily backstop and a kill switch.
+- Holds subscribers to the paywall's limits (15 chat replies a day, the weekly check-in on
+  its own allowance), with per-device limits otherwise, a global daily backstop and a kill
+  switch.
 
 It's **stateless**: every request carries the whole conversation, and nothing about a
 conversation is stored. Redis holds only one-time challenges, each attested key's public
@@ -179,7 +181,7 @@ data: <one line of JSON>
 |---|---|---|
 | `snapshot` | `{"text": "..."}` | **The whole reply so far**, not a delta. Show the latest; replace the previous. (Today's `CoachReplySnapshot` contract.) |
 | `done` | `{"stopReason": "end_turn" \| "max_tokens"}` | The reply finished. `max_tokens`: it was cut off at the server's token limit; the app decides what to show (#152). |
-| `error` | `{"code": "<code>"}`, plus `"retryAfter": <seconds>` for `rate_limited` | The reply failed. |
+| `error` | `{"code": "<code>"}`, plus `"retryAfter": <seconds>` and `"scope"` for `rate_limited` | The reply failed. |
 
 **Every stream ends with exactly one `done` or `error`**, and nothing follows it. A stream
 that closes without one is a broken connection: treat it as `server_error`. To stop a
@@ -194,7 +196,7 @@ arrives as the final `error` event. **The event is authoritative**; the status i
 | `code` | HTTP (before streaming) | Meaning | What the app does (#151) |
 |---|---|---|---|
 | `refusal` | always `200`, mid-stream | The model's safety classifiers declined, and so did the server-side fallback model. Can arrive after `snapshot`s. | **Discard any partial text** and show `CoachCopy.helpLine`. |
-| `rate_limited` | `429`, with a `retry-after` header | This device's daily limit, or the global one, is used up. `retryAfter` is seconds until the next UTC midnight. | Rate-limited failure, with `retryAfter`. |
+| `rate_limited` | `429`, with a `retry-after` header | A limit is used up; `scope` says which: `chat` (the subscription's 15 a day), `weekly` (its weekly check-in allowance), `device` or `global` (without a verified subscription). `retryAfter` is seconds until it resets: the next UTC midnight, or next Monday 00:00 UTC for `weekly`. | `chat`: "You've used today's 15 coach messages", with the reset time in local time. Otherwise: the coach is busy. |
 | `attestation_failed` | `401` | Missing or bad headers; challenge unknown, used or expired; key id unknown (never registered, or expired after 180 days unused); signature, app id or counter check failed; or a bypass header where it isn't allowed. | Re-attest once (new key, new challenge, register), then retry once. If it fails again, server error. |
 | `bad_request` | `400` | Body malformed, over a limit, or breaking a conversation rule. | A bug: server error, don't retry. |
 | `upstream_unavailable` | `503` | Anthropic is overloaded (529), rate limiting (429), erroring (5xx) or unreachable, or the request ran past the 110 s deadline (counted from its start). | Server error ("try again shortly"). |
@@ -385,10 +387,29 @@ Google Play one would be a second, picked by `subscription.store`.
    and `steady_yearly`, no `revocationDate`, and `expiresDate` still ahead.
 
 It runs **offline**: certificate dates are checked against the transaction's `signedDate`
-and nothing is fetched (no OCSP), so it adds no network call to a reply. A signed
-transaction stays valid until its `expiresDate`, so a refund before then isn't visible
-here. Catching it is a daily status recheck with Apple, which isn't built yet: it's
-[#15](https://github.com/jnnabugwu/steady-backend/pull/15), stacked on this change.
+and nothing is fetched (no OCSP). A signed transaction stays valid until its `expiresDate`,
+so a refund before then isn't visible in it; the daily recheck is what catches that.
+
+**The daily recheck.** About once a day per transaction, the proxy asks Apple's App Store
+Server API (**Get All Subscription Statuses**, with the In-App Purchase key;
+`src/subscription/app-store-status.ts`) for the subscription's current status: `1` active and
+`4` billing grace period count; `2` expired, `3` billing retry and `5` revoked (refunded)
+don't. The answer is cached in Redis for 24 hours (`sub:status:<subscription>:<transaction>`).
+Keyed by the transaction, so someone who buys again after a refund is asked about afresh, not
+refused for a day. Only one request asks when the cache expires: it claims the recheck in
+Redis first (`sub:status-claim:…`, `SET NX`, 10 seconds), and a request that finds the claim
+taken lets the signed transaction decide (`recheck: "in_flight"`). One request a day per
+subscriber is far under Apple's limits (50 a second; a tenth of that in sandbox).
+
+- **Apple not answering** (a timeout after 3 s, an error status, a network failure) is
+  `unknown`: the signed transaction alone decides, and Apple isn't asked again for an hour.
+- **Redis failing** (reading or claiming the cache) is `unknown` too, logged
+  `recheck: "cache_error"`: the cache never fails a valid proof. A failed cache write is
+  ignored; the next request asks again once the claim lapses.
+- **No In-App Purchase key** in the deployment (`APPLE_IAP_*` unset, e.g. Preview): the
+  recheck is skipped and logged `recheck: "not_configured"`.
+- It adds Apple's round trip (typically well under a second) to one request per
+  subscriber per day.
 
 **One subscription, at most 5 devices.** A subscription's id is the store plus its
 original transaction id (the same across renewals and devices). Redis keeps a sorted set
@@ -412,7 +433,9 @@ chain is (`test/helpers/app-store-fixtures.ts`): that encodes our reading of App
 `scripts/record-transaction.ts` records a **real sandbox transaction signed by Apple** (from
 the App Store Server API, with the In-App Purchase key) into
 `test/fixtures/sandbox-transaction.json`, and the test verifies it against the real pinned
-root; until it's recorded, that test is skipped.
+root. The same script saves Apple's real status reply (`test/fixtures/sandbox-status.json`),
+which `test/subscription-status.test.ts` reads the way the recheck does. Until they're
+recorded, those tests are skipped.
 
 ## Cost caps and the kill switch
 
@@ -420,12 +443,44 @@ root; until it's recorded, that test is skipped.
   answers `coach_disabled` (503) before reading the body or touching Redis or Anthropic.
   Change the variable and redeploy (Vercel applies env changes to new deployments) to turn
   the coach off without an app update.
-- **Per device:** `COACH_DAILY_LIMIT` replies per attested key per UTC day (default 60).
+
+**Subscribers** (a verified subscription, [Subscription check](#subscription-check)) get the
+limits the paywall states (steady `docs/technical_decisions.md`, "The coach is paid", item 7),
+counted **per subscription**, not per device, so a reinstall doesn't reset them and one
+allowance covers all of a person's devices:
+
+- **Chat:** `COACH_CHAT_DAILY_LIMIT` replies per UTC day (default **15**). Past it:
+  `rate_limited`, `scope: "chat"`, `retryAfter` to the next UTC midnight.
+- **The weekly check-in has its own allowance:** `weekly` and `summary` replies don't count
+  against chat, and share their own `COACH_WEEKLY_SESSION_LIMIT` per UTC week, Monday 00:00 to
+  Monday 00:00 (default **40**; a session is about a dozen replies plus its summary). It isn't
+  a guarantee: a week's weekly and summary replies all draw on the same 40, so using them up
+  (several sessions, say) blocks the check-in until Monday. Past it: `scope: "weekly"`,
+  `retryAfter` to next Monday.
+- **The global limit never refuses a subscriber.** Their requests still count towards
+  `COACH_GLOBAL_DAILY_LIMIT`, but past it the log gets `alert: "global_daily_limit"` and the
+  reply goes ahead. Set it well above subscribers × 15, and watch for the alert.
+
+**Without a verified subscription** (shadow mode, before steady#182; and the dev bypass), as
+before:
+
+- **Per device:** `COACH_DAILY_LIMIT` replies per attested key per UTC day (default 60);
+  `scope: "device"`.
 - **Global:** `COACH_GLOBAL_DAILY_LIMIT` replies across all devices per UTC day (default
-  1,000), a backstop so a burst of new attestations can't run past the Console spend limit.
-  A device over its own limit doesn't use up the global allowance.
-- Both answer `rate_limited` (429) with `retryAfter` (seconds to the next UTC midnight).
-  Keep the Anthropic Console spend limit set as well.
+  1,000), a backstop so a burst of new attestations can't run past the Console spend limit;
+  `scope: "global"`. A device over its own limit doesn't use up the global allowance.
+
+**A failed reply doesn't count.** When the call to Anthropic fails (before it starts, before
+any text or mid-stream, the deadline included) or ends on an unexpected stop reason, the counts it took
+are given back, best-effort: `refunded: true` in the log once the counters are decremented,
+`refunded: false` if that failed (Redis unreachable, say), in which case the failed reply stays
+counted. A refusal is the model's answer and counts; so
+does a reply the app cancels, since its tokens were spent. A request refused for a limit
+doesn't stay counted either.
+
+Every limit answers `rate_limited` (429) with `retryAfter` (seconds) and `scope`. The day
+resets at UTC midnight for 1.1.0; the app shows the time in the person's local time. Keep the
+Anthropic Console spend limit set as well, with auto-reload on.
 
 Rough cost per reply at `low` effort: a few thousand input tokens ($4/MTok, cache reads
 $0.20/MTok) and a few hundred output tokens ($20/MTok), so around 2 to 4 cents; the
@@ -443,8 +498,12 @@ Anthropic (`preStreamMs`: body, Redis and verification) and from then to the fir
 upstream error's class and status, whether the app cancelled, and what the subscription
 check found: `subscription` (`verified`, `none`, `bypass`, `device_limit`, or why a proof
 didn't count: `expired`, `revoked`, `product`, `app`, `environment`, `signature`,
-`malformed`), a 12-hex-char hash of the subscription id (`sub`) and its environment
-(`subEnv`).
+`malformed`; or `store_not_entitled` when the daily recheck says `not_entitled`: refunded,
+expired or in billing retry), the recheck when it ran (`recheck`: `entitled`,
+`not_entitled`, `unknown`, `not_configured`, `in_flight` when another request was already
+asking Apple, `cache_error` when Redis failed), a 12-hex-char hash of the subscription id (`sub`) and its environment
+(`subEnv`), `alert` (`global_daily_limit`), and `refunded` for a failed reply: `true` when its counts were
+given back, `false` when giving them back failed.
 
 **Never logged:** request or response bodies, the week context, turns, reply text, the raw
 key id, attestation or assertion bytes, challenges, the bypass token, signed transactions
@@ -470,11 +529,16 @@ lists the names.
 | `APP_ATTEST_APP_ID` | `UXZV3C926U.com.jmagic.steady` | same | same |
 | `APP_ATTEST_ENV` | `production` | `development` | `development` |
 | `COACH_DAILY_LIMIT` | e.g. `60` | e.g. `200` | e.g. `200` |
-| `COACH_GLOBAL_DAILY_LIMIT` | e.g. `1000` | e.g. `300` | e.g. `300` |
+| `COACH_GLOBAL_DAILY_LIMIT` | e.g. `1000`; well above subscribers × 15 | e.g. `300` | e.g. `300` |
+| `COACH_CHAT_DAILY_LIMIT` | unset (`15`, the paywall's number) | same | same |
+| `COACH_WEEKLY_SESSION_LIMIT` | unset (`40`) | same | same |
 | `COACH_DEV_BYPASS_TOKEN` | **unset** | a long random string | a long random string |
 | `COACH_REQUIRE_SUBSCRIPTION` | unset (shadow mode); **`true` before 1.1.0 ships** | unset, or `true` to test | unset |
 | `APP_APPLE_ID` | unset (`6826394186`, Steady's App Store id) | same | same |
 | `APP_STORE_ACCEPT_SANDBOX` | unset (`true`: App Review buys in sandbox) | same | same |
+| `APPLE_IAP_PRIVATE_KEY` | the In-App Purchase key's whole `.p8` text (Sensitive) | unset, or the same to test the recheck | unset |
+| `APPLE_IAP_KEY_ID` | its 10-character Key ID (Sensitive) | as above | unset |
+| `APPLE_IAP_ISSUER_ID` | the App Store Connect Issuer ID (Sensitive) | as above | unset |
 
 - `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` are read first if present, for a
   database created outside the Marketplace.
@@ -483,6 +547,8 @@ lists the names.
   Production. Unset means `production`.
 - `APP_ATTEST_APP_ID`'s part after the team id is the bundle id the subscription check
   expects.
+- The daily recheck runs only when all three `APPLE_IAP_*` are set. The private key may have
+  real line breaks or literal `\n`s.
 - An unusable value (`APP_ATTEST_ENV=staging`, `COACH_DAILY_LIMIT=0`) fails every request
   with `server_error` rather than guessing.
 - Consider separate Upstash databases for Preview and Production, so test traffic doesn't

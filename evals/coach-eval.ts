@@ -153,6 +153,7 @@ function evalDeps(logs: LogEntry[]): Deps {
     subscriptions: () => {
       throw new Error("the eval uses the dev bypass, which skips the subscription check");
     },
+    subscriptionStatus: () => null,
     appleRoots: [],
     now: () => new Date(),
     randomBytes: (size) => new Uint8Array(randomBytes(size)),

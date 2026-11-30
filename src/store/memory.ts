@@ -1,4 +1,4 @@
-import type { BindResult, CounterResult, ProxyStore, StoredKey } from "./store.js";
+import type { BindResult, CachedStatus, CounterResult, ProxyStore, StoredKey } from "./store.js";
 
 /**
  * An in-memory `ProxyStore` with the same semantics as the Upstash one,
@@ -59,6 +59,28 @@ export class MemoryStore implements ProxyStore {
     const expiresAt = count === 1 || existing === undefined ? expireAtUnixSeconds * 1000 : existing.expiresAt;
     this.write(`daily:${key}`, count, expiresAt);
     return Promise.resolve(count);
+  }
+
+  decrementDaily(key: string): Promise<void> {
+    const count = this.read<number>(`daily:${key}`);
+    const existing = this.values.get(`daily:${key}`);
+    if (count !== undefined && count > 0 && existing !== undefined) this.write(`daily:${key}`, count - 1, existing.expiresAt);
+    return Promise.resolve();
+  }
+
+  getSubscriptionStatus(key: string): Promise<CachedStatus | null> {
+    return Promise.resolve(this.read<CachedStatus>(`substatus:${key}`) ?? null);
+  }
+
+  putSubscriptionStatus(key: string, status: CachedStatus, ttlSeconds: number): Promise<void> {
+    this.write(`substatus:${key}`, status, this.nowMs() + ttlSeconds * 1000);
+    return Promise.resolve();
+  }
+
+  claimSubscriptionStatusCheck(key: string, ttlSeconds: number): Promise<boolean> {
+    if (this.read(`substatus-claim:${key}`) !== undefined) return Promise.resolve(false);
+    this.write(`substatus-claim:${key}`, 1, this.nowMs() + ttlSeconds * 1000);
+    return Promise.resolve(true);
   }
 
   bindSubscriptionKey(subscriptionId: string, member: string, nowMs: number, max: number, idleMs: number): Promise<BindResult> {
