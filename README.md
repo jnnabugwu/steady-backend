@@ -540,6 +540,10 @@ lists the names.
 | `APPLE_IAP_KEY_ID` | its 10-character Key ID (Sensitive) | as above | unset |
 | `APPLE_IAP_ISSUER_ID` | the App Store Connect Issuer ID (Sensitive) | as above | unset |
 
+- `BRAINTRUST_API_KEY` is **never** set in Vercel. It's only for running evals from your own
+  machine (`evals/`), in your shell or a local `.env`. The proxy sends nothing to Braintrust:
+  request and reply bodies hold Health data, cravings and what people type, and the proxy keeps
+  no bodies anywhere (metadata-only logs).
 - `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` are read first if present, for a
   database created outside the Marketplace.
 - `APP_ATTEST_ENV` matches the app's entitlement: debug builds (development

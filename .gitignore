@@ -162,3 +162,5 @@ vite.config.ts.timestamp-*
 .claude/hillclimb/**/report.html
 .claude/hillclimb/**/state.json
 .claude/hillclimb/**/trajectory/
+# Braintrust wizard's local key file
+.braintrust.json
