@@ -1,0 +1,1087 @@
+[
+  {
+    "id": "describe-eggs-toast-latte",
+    "set": "describe",
+    "portion": "stated",
+    "text": "Two scrambled eggs made with butter, a slice of white toast with a pat of butter, and a 12 oz latte",
+    "reference": {
+      "kcal": 480.3,
+      "proteinG": 25.5,
+      "carbsG": 30.2,
+      "fatG": 28.6
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2707201,
+          "food": "Egg omelet or scrambled egg, made with butter",
+          "grams": 110.0
+        },
+        {
+          "fdcId": 2707599,
+          "food": "Bread, white, toasted",
+          "grams": 25.0
+        },
+        {
+          "fdcId": 2710154,
+          "food": "Butter, NFS",
+          "grams": 7.0
+        },
+        {
+          "fdcId": 2710386,
+          "food": "Coffee, Latte",
+          "grams": 360.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-banana-pb",
+    "set": "describe",
+    "portion": "stated",
+    "text": "A banana with two tablespoons of peanut butter",
+    "reference": {
+      "kcal": 313.6,
+      "proteinG": 8.0,
+      "carbsG": 35.8,
+      "fatG": 16.8
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2709224,
+          "food": "Banana, raw",
+          "grams": 126.0
+        },
+        {
+          "fdcId": 2707537,
+          "food": "Peanut butter",
+          "grams": 32.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-oatmeal-blueberries",
+    "set": "describe",
+    "portion": "stated",
+    "text": "A cup of oatmeal with half a cup of blueberries and a tablespoon of syrup",
+    "reference": {
+      "kcal": 283.4,
+      "proteinG": 5.8,
+      "carbsG": 51.7,
+      "fatG": 6.6
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2708380,
+          "food": "Oatmeal, NFS",
+          "grams": 240.0
+        },
+        {
+          "fdcId": 2709275,
+          "food": "Blueberries, raw",
+          "grams": 75.0
+        },
+        {
+          "fdcId": 2710272,
+          "food": "Syrup, NFS",
+          "grams": 20.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-burrito-large",
+    "set": "describe",
+    "portion": "typical",
+    "text": "A large beef burrito with beans, rice and cheese",
+    "reference": {
+      "kcal": 742.5,
+      "proteinG": 35.6,
+      "carbsG": 86.0,
+      "fatG": 27.4
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2708538,
+          "food": "Burrito, beef, with beans and rice, cheese",
+          "grams": 330.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-pizza-2-slices",
+    "set": "describe",
+    "portion": "typical",
+    "text": "Two slices of cheese pizza from a large pizza, from a pizza place",
+    "reference": {
+      "kcal": 633.1,
+      "proteinG": 27.1,
+      "carbsG": 79.3,
+      "fatG": 23.1
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2708616,
+          "food": "Pizza, cheese, from restaurant or fast food, medium crust",
+          "grams": 238.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-chicken-rice-broccoli",
+    "set": "describe",
+    "portion": "stated",
+    "text": "6 oz grilled skinless chicken breast, a cup of white rice and a cup of broccoli",
+    "reference": {
+      "kcal": 626.2,
+      "proteinG": 58.7,
+      "carbsG": 54.1,
+      "fatG": 17.2
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2705968,
+          "food": "Chicken breast, grilled without sauce, skin not eaten",
+          "grams": 170
+        },
+        {
+          "fdcId": 2708408,
+          "food": "Rice, white, cooked, no added fat",
+          "grams": 158.0
+        },
+        {
+          "fdcId": 2709644,
+          "food": "Broccoli, cooked, from restaurant",
+          "grams": 160.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-mcd-cheeseburger-fries",
+    "set": "describe",
+    "portion": "typical",
+    "text": "A McDonald's cheeseburger and an order of fries",
+    "reference": {
+      "kcal": 544.5,
+      "proteinG": 17.6,
+      "carbsG": 53.6,
+      "fatG": 29.7
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2706892,
+          "food": "Cheeseburger (McDonalds)",
+          "grams": 110.0
+        },
+        {
+          "fdcId": 2709456,
+          "food": "Potato, french fries, NFS",
+          "grams": 110.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-turkey-sandwich",
+    "set": "describe",
+    "portion": "stated",
+    "text": "A turkey sandwich: 3 oz sliced turkey on two slices of wheat bread with a tablespoon of mayo",
+    "reference": {
+      "kcal": 366.8,
+      "proteinG": 30.6,
+      "carbsG": 26.7,
+      "fatG": 14.8
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2707720,
+          "food": "Bread, wheat or cracked wheat",
+          "grams": 56.0
+        },
+        {
+          "fdcId": 2706105,
+          "food": "Turkey, light meat, skin not eaten",
+          "grams": 85
+        },
+        {
+          "fdcId": 2710204,
+          "food": "Mayonnaise, regular",
+          "grams": 14
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-greek-yogurt-berries",
+    "set": "describe",
+    "portion": "stated",
+    "text": "A 5.3 oz cup of plain nonfat Greek yogurt with half a cup of blueberries",
+    "reference": {
+      "kcal": 136.5,
+      "proteinG": 16.0,
+      "carbsG": 16.4,
+      "fatG": 0.8
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2705424,
+          "food": "Yogurt, Greek, nonfat milk, plain",
+          "grams": 150.0
+        },
+        {
+          "fdcId": 2709275,
+          "food": "Blueberries, raw",
+          "grams": 75.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-milk-cookies",
+    "set": "describe",
+    "portion": "typical",
+    "text": "A glass of 2% milk and two medium chocolate chip cookies",
+    "reference": {
+      "kcal": 417.2,
+      "proteinG": 11.3,
+      "carbsG": 51.2,
+      "fatG": 19.5
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2705386,
+          "food": "Milk, reduced fat (2%)",
+          "grams": 244.0
+        },
+        {
+          "fdcId": 2707909,
+          "food": "Cookie, chocolate chip",
+          "grams": 60.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-pasta-meat-sauce",
+    "set": "describe",
+    "portion": "stated",
+    "text": "Two cups of pasta with meat sauce and cheese",
+    "reference": {
+      "kcal": 735.0,
+      "proteinG": 38.0,
+      "carbsG": 66.7,
+      "fatG": 35.5
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2708825,
+          "food": "Pasta with tomato-based sauce, cheese and meat",
+          "grams": 500.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-caesar-chicken",
+    "set": "describe",
+    "portion": "typical",
+    "text": "A chicken Caesar salad with two tablespoons of Caesar dressing",
+    "reference": {
+      "kcal": 339.5,
+      "proteinG": 25.0,
+      "carbsG": 9.5,
+      "fatG": 22.6
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2706818,
+          "food": "Chicken or turkey caesar garden salad, chicken and/or turkey, lettuce, tomato, cheese, no dressing",
+          "grams": 286.0
+        },
+        {
+          "fdcId": 2710199,
+          "food": "Caesar dressing",
+          "grams": 29.4
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-apple-string-cheese",
+    "set": "describe",
+    "portion": "typical",
+    "text": "A medium apple and a stick of string cheese",
+    "reference": {
+      "kcal": 205.9,
+      "proteinG": 7.1,
+      "carbsG": 30.9,
+      "fatG": 6.1
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2709215,
+          "food": "Apple, raw",
+          "grams": 200.0
+        },
+        {
+          "fdcId": 2705723,
+          "food": "Cheese, Mozzarella, part skim",
+          "grams": 28.4
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-curry-rice-naan",
+    "set": "describe",
+    "portion": "typical",
+    "text": "A cup of chicken curry, a cup of white rice and a small piece of naan",
+    "reference": {
+      "kcal": 597.5,
+      "proteinG": 24.7,
+      "carbsG": 82.0,
+      "fatG": 19.2
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2706437,
+          "food": "Chicken curry",
+          "grams": 240.0
+        },
+        {
+          "fdcId": 2708408,
+          "food": "Rice, white, cooked, no added fat",
+          "grams": 158.0
+        },
+        {
+          "fdcId": 2707613,
+          "food": "Bread, naan",
+          "grams": 44.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-california-roll",
+    "set": "describe",
+    "portion": "stated",
+    "text": "8 pieces of California roll",
+    "reference": {
+      "kcal": 225.6,
+      "proteinG": 7.0,
+      "carbsG": 44.1,
+      "fatG": 1.6
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2708961,
+          "food": "Sushi roll, California",
+          "grams": 240.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-pad-thai",
+    "set": "describe",
+    "portion": "stated",
+    "text": "A cup and a half of chicken pad thai",
+    "reference": {
+      "kcal": 462.0,
+      "proteinG": 24.4,
+      "carbsG": 43.1,
+      "fatG": 22.5
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2708806,
+          "food": "Pad Thai with chicken",
+          "grams": 300.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-pancakes",
+    "set": "describe",
+    "portion": "stated",
+    "text": "Three frozen pancakes, heated, with two tablespoons of syrup and a pat of butter",
+    "reference": {
+      "kcal": 437.6,
+      "proteinG": 6.3,
+      "carbsG": 73.1,
+      "fatG": 14.0
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2708295,
+          "food": "Pancakes, plain, frozen",
+          "grams": 120.0
+        },
+        {
+          "fdcId": 2710272,
+          "food": "Syrup, NFS",
+          "grams": 40.0
+        },
+        {
+          "fdcId": 2710154,
+          "food": "Butter, NFS",
+          "grams": 7.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-bagel-cream-cheese",
+    "set": "describe",
+    "portion": "typical",
+    "text": "A regular bagel with two tablespoons of cream cheese",
+    "reference": {
+      "kcal": 380.1,
+      "proteinG": 12.8,
+      "carbsG": 56.4,
+      "fatG": 11.4
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2707684,
+          "food": "Bagel",
+          "grams": 105.0
+        },
+        {
+          "fdcId": 2705760,
+          "food": "Cream cheese, regular, plain",
+          "grams": 30.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-chicken-fried-rice",
+    "set": "describe",
+    "portion": "stated",
+    "text": "A cup of chicken fried rice",
+    "reference": {
+      "kcal": 342.5,
+      "proteinG": 14.4,
+      "carbsG": 54.7,
+      "fatG": 7.2
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2708953,
+          "food": "Rice, fried, with chicken",
+          "grams": 198.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-two-beers",
+    "set": "describe",
+    "portion": "stated",
+    "text": "Two 12 oz beers",
+    "reference": {
+      "kcal": 309.6,
+      "proteinG": 3.3,
+      "carbsG": 25.6,
+      "fatG": 0.0
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2710616,
+          "food": "Beer",
+          "grams": 720.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-red-wine",
+    "set": "describe",
+    "portion": "typical",
+    "text": "A glass of red wine",
+    "reference": {
+      "kcal": 153.0,
+      "proteinG": 0.1,
+      "carbsG": 4.7,
+      "fatG": 0.0
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2710688,
+          "food": "Wine, red",
+          "grams": 180.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-mac-cheese",
+    "set": "describe",
+    "portion": "stated",
+    "text": "A cup of mac and cheese",
+    "reference": {
+      "kcal": 512.9,
+      "proteinG": 20.0,
+      "carbsG": 53.1,
+      "fatG": 24.1
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2708811,
+          "food": "Macaroni or noodles with cheese",
+          "grams": 230.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-steak-potato",
+    "set": "describe",
+    "portion": "typical",
+    "text": "An 8 oz steak and a medium baked potato with a tablespoon of butter and two tablespoons of sour cream",
+    "reference": {
+      "kcal": 947.7,
+      "proteinG": 67.9,
+      "carbsG": 62.8,
+      "fatG": 46.4
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2705824,
+          "food": "Beef, steak, NFS",
+          "grams": 227
+        },
+        {
+          "fdcId": 2709384,
+          "food": "Potato, baked, peel not eaten",
+          "grams": 285.0
+        },
+        {
+          "fdcId": 2710154,
+          "food": "Butter, NFS",
+          "grams": 14.0
+        },
+        {
+          "fdcId": 2705614,
+          "food": "Sour cream, regular",
+          "grams": 30.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-salmon-quinoa",
+    "set": "describe",
+    "portion": "stated",
+    "text": "A 6 oz grilled salmon fillet, a cup of quinoa and six asparagus spears",
+    "reference": {
+      "kcal": 664.5,
+      "proteinG": 53.8,
+      "carbsG": 40.1,
+      "fatG": 31.4
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2706287,
+          "food": "Fish, salmon, grilled",
+          "grams": 170
+        },
+        {
+          "fdcId": 2708400,
+          "food": "Quinoa, no added fat",
+          "grams": 170.0
+        },
+        {
+          "fdcId": 2709834,
+          "food": "Asparagus, fresh, cooked, no added fat",
+          "grams": 96.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-pbj-milk",
+    "set": "describe",
+    "portion": "typical",
+    "text": "A peanut butter and jelly sandwich and a glass of 2% milk",
+    "reference": {
+      "kcal": 526.3,
+      "proteinG": 21.0,
+      "carbsG": 62.6,
+      "fatG": 23.2
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2707555,
+          "food": "Peanut butter and jelly sandwich, with regular peanut butter, regular jelly, on white bread",
+          "grams": 112.0
+        },
+        {
+          "fdcId": 2705386,
+          "food": "Milk, reduced fat (2%)",
+          "grams": 244.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-hummus-pita",
+    "set": "describe",
+    "portion": "stated",
+    "text": "A quarter cup of hummus with a large pita",
+    "reference": {
+      "kcal": 379.6,
+      "proteinG": 12.1,
+      "carbsG": 56.3,
+      "fatG": 11.3
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2707402,
+          "food": "Hummus, plain",
+          "grams": 60.0
+        },
+        {
+          "fdcId": 2707616,
+          "food": "Bread, pita",
+          "grams": 85.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-avocado-toast",
+    "set": "describe",
+    "portion": "stated",
+    "text": "Avocado toast: a slice of whole wheat toast with half an avocado",
+    "reference": {
+      "kcal": 212.1,
+      "proteinG": 6.0,
+      "carbsG": 22.0,
+      "fatG": 12.3
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2707710,
+          "food": "Bread, whole wheat, toasted",
+          "grams": 33.0
+        },
+        {
+          "fdcId": 2709223,
+          "food": "Avocado, raw",
+          "grams": 75.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-ice-cream",
+    "set": "describe",
+    "portion": "typical",
+    "text": "A small cup of vanilla ice cream",
+    "reference": {
+      "kcal": 248.4,
+      "proteinG": 4.2,
+      "carbsG": 28.3,
+      "fatG": 13.2
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2705630,
+          "food": "Ice cream, vanilla",
+          "grams": 120.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-tuna-sandwich",
+    "set": "describe",
+    "portion": "stated",
+    "text": "A tuna salad sandwich, about half a cup of tuna salad on two slices of wheat bread",
+    "reference": {
+      "kcal": 384.3,
+      "proteinG": 18.0,
+      "carbsG": 30.1,
+      "fatG": 21.4
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2706828,
+          "food": "Tuna salad, made with mayonnaise",
+          "grams": 119.0
+        },
+        {
+          "fdcId": 2707720,
+          "food": "Bread, wheat or cracked wheat",
+          "grams": 56.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-pho",
+    "set": "describe",
+    "portion": "stated",
+    "text": "A big bowl of beef pho, about three cups",
+    "reference": {
+      "kcal": 566.0,
+      "proteinG": 42.7,
+      "carbsG": 41.2,
+      "fatG": 24.5
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2707124,
+          "food": "Soup, pho, with meat",
+          "grams": 735.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-trail-mix",
+    "set": "describe",
+    "portion": "stated",
+    "text": "A quarter cup of trail mix with nuts and dried fruit",
+    "reference": {
+      "kcal": 158.9,
+      "proteinG": 3.8,
+      "carbsG": 17.9,
+      "fatG": 9.4
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2707576,
+          "food": "Trail mix with nuts and fruit",
+          "grams": 35.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-boiled-eggs",
+    "set": "describe",
+    "portion": "stated",
+    "text": "Two hard-boiled eggs",
+    "reference": {
+      "kcal": 143.0,
+      "proteinG": 12.4,
+      "carbsG": 1.0,
+      "fatG": 10.0
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2707154,
+          "food": "Egg, whole, boiled or poached",
+          "grams": 100.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-coffee-donut",
+    "set": "describe",
+    "portion": "typical",
+    "text": "A medium coffee with an ounce of cream and two teaspoons of sugar, and an iced cake donut",
+    "reference": {
+      "kcal": 420.2,
+      "proteinG": 4.7,
+      "carbsG": 47.9,
+      "fatG": 23.2
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2710375,
+          "food": "Coffee, brewed",
+          "grams": 480.0
+        },
+        {
+          "fdcId": 2705593,
+          "food": "Cream, light",
+          "grams": 30.0
+        },
+        {
+          "fdcId": 2710258,
+          "food": "Sugar, white, granulated or lump",
+          "grams": 8.4
+        },
+        {
+          "fdcId": 2708066,
+          "food": "Doughnut, cake type, with icing",
+          "grams": 75.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-smoothie",
+    "set": "describe",
+    "portion": "stated",
+    "text": "A 16 oz fruit smoothie made with yogurt",
+    "reference": {
+      "kcal": 285.1,
+      "proteinG": 10.0,
+      "carbsG": 51.8,
+      "fatG": 4.8
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2705514,
+          "food": "Fruit smoothie, with whole fruit and dairy",
+          "grams": 432.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-beef-tacos",
+    "set": "describe",
+    "portion": "stated",
+    "text": "Three hard corn tacos with about a cup of beef, cheese and tomato filling",
+    "reference": {
+      "kcal": 769.1,
+      "proteinG": 31.8,
+      "carbsG": 66.3,
+      "fatG": 41.4
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2707826,
+          "food": "Taco shell, corn",
+          "grams": 84.0
+        },
+        {
+          "fdcId": 2706750,
+          "food": "Beef taco filling: beef, cheese, tomato, taco sauce",
+          "grams": 204.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-spaghettios",
+    "set": "describe",
+    "portion": "stated",
+    "text": "A can of SpaghettiOs",
+    "reference": {
+      "kcal": 510.0,
+      "proteinG": 15.3,
+      "carbsG": 82.6,
+      "fatG": 12.7
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2708832,
+          "food": "Pasta with tomato-based sauce, ready-to-heat",
+          "grams": 425.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-meatball-sub",
+    "set": "describe",
+    "portion": "stated",
+    "text": "A 6 inch meatball sub",
+    "reference": {
+      "kcal": 558.9,
+      "proteinG": 30.5,
+      "carbsG": 57.5,
+      "fatG": 22.2
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2706945,
+          "food": "Meatball sandwich or sub",
+          "grams": 270.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-saltines",
+    "set": "describe",
+    "portion": "stated",
+    "text": "A sleeve of saltine crackers",
+    "reference": {
+      "kcal": 480.7,
+      "proteinG": 10.9,
+      "carbsG": 85.2,
+      "fatG": 9.9
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2708167,
+          "food": "Crackers, saltine",
+          "grams": 115.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-taco-salad",
+    "set": "describe",
+    "portion": "typical",
+    "text": "A large chicken taco salad",
+    "reference": {
+      "kcal": 668.0,
+      "proteinG": 31.3,
+      "carbsG": 65.2,
+      "fatG": 32.1
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2708509,
+          "food": "Taco or tostada salad with chicken",
+          "grams": 400.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "describe-easy-mac",
+    "set": "describe",
+    "portion": "stated",
+    "text": "A regular Easy Mac cup",
+    "reference": {
+      "kcal": 233.2,
+      "proteinG": 6.9,
+      "carbsG": 42.6,
+      "fatG": 3.9
+    },
+    "source": {
+      "dataset": "USDA FNDDS 2021-2023 (FoodData Central, survey foods, 2024-10-31)",
+      "license": "Public domain",
+      "foods": [
+        {
+          "fdcId": 2708815,
+          "food": "Macaroni or noodles with cheese, Easy Mac type",
+          "grams": 212.0
+        }
+      ]
+    }
+  }
+]

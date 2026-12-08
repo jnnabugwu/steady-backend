@@ -1,0 +1,1178 @@
+[
+  {
+    "id": "photo-1560526447",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1560526447/rgb.png",
+    "reference": {
+      "kcal": 88.6,
+      "proteinG": 1.8,
+      "carbsG": 3.4,
+      "fatG": 8.2
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1560526447",
+      "massG": 70.0,
+      "ingredients": [
+        "salt",
+        "carrot",
+        "cucumbers",
+        "almonds",
+        "mustard greens",
+        "olive oil",
+        "mustard",
+        "parsley",
+        "vinegar",
+        "spinach (raw)",
+        "blueberries",
+        "garlic",
+        "tomatoes"
+      ]
+    }
+  },
+  {
+    "id": "photo-1567007848",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1567007848/rgb.png",
+    "reference": {
+      "kcal": 100.3,
+      "proteinG": 1.7,
+      "carbsG": 24.8,
+      "fatG": 0.6
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1567007848",
+      "massG": 243.0,
+      "ingredients": [
+        "watermelon",
+        "raspberries",
+        "berries",
+        "cantaloupe",
+        "pineapple"
+      ]
+    }
+  },
+  {
+    "id": "photo-1563897087",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1563897087/rgb.png",
+    "reference": {
+      "kcal": 102.4,
+      "proteinG": 15.2,
+      "carbsG": 8.2,
+      "fatG": 0.7
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1563897087",
+      "massG": 231.0,
+      "ingredients": [
+        "broccoli",
+        "egg whites"
+      ]
+    }
+  },
+  {
+    "id": "photo-1561662190",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1561662190/rgb.png",
+    "reference": {
+      "kcal": 117.3,
+      "proteinG": 2.4,
+      "carbsG": 18.4,
+      "fatG": 4.0
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1561662190",
+      "massG": 104.0,
+      "ingredients": [
+        "salt",
+        "brown rice",
+        "mixed greens",
+        "olive oil",
+        "parsley",
+        "onions",
+        "lemon juice",
+        "vinegar",
+        "millet",
+        "apple"
+      ]
+    }
+  },
+  {
+    "id": "photo-1567785709",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1567785709/rgb.png",
+    "reference": {
+      "kcal": 131.3,
+      "proteinG": 1.0,
+      "carbsG": 14.6,
+      "fatG": 8.4
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1567785709",
+      "massG": 138.0,
+      "ingredients": [
+        "radishes",
+        "berries",
+        "salt",
+        "garlic",
+        "olive oil",
+        "vinegar",
+        "cucumbers",
+        "mustard",
+        "pineapple",
+        "bell peppers"
+      ]
+    }
+  },
+  {
+    "id": "photo-1563998210",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1563998210/rgb.png",
+    "reference": {
+      "kcal": 148.1,
+      "proteinG": 22.6,
+      "carbsG": 2.2,
+      "fatG": 5.0
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1563998210",
+      "massG": 91.0,
+      "ingredients": [
+        "garlic",
+        "olive oil",
+        "thyme",
+        "lemon juice",
+        "butter",
+        "cream",
+        "oregano",
+        "chicken",
+        "pepper",
+        "white wine",
+        "shallots",
+        "arugula",
+        "rosemary",
+        "mushroom",
+        "basil",
+        "wheat berry",
+        "salt"
+      ]
+    }
+  },
+  {
+    "id": "photo-1567785739",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1567785739/rgb.png",
+    "reference": {
+      "kcal": 168.6,
+      "proteinG": 1.4,
+      "carbsG": 21.5,
+      "fatG": 9.3
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1567785739",
+      "massG": 177.0,
+      "ingredients": [
+        "salt",
+        "bell peppers",
+        "garlic",
+        "cucumbers",
+        "olive oil",
+        "mustard",
+        "sweet potato",
+        "vinegar",
+        "berries",
+        "pineapple",
+        "radishes"
+      ]
+    }
+  },
+  {
+    "id": "photo-1560526514",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1560526514/rgb.png",
+    "reference": {
+      "kcal": 183.3,
+      "proteinG": 3.4,
+      "carbsG": 26.0,
+      "fatG": 8.4
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1560526514",
+      "massG": 224.0,
+      "ingredients": [
+        "potatoes",
+        "cucumbers",
+        "mustard greens",
+        "olive oil",
+        "almonds",
+        "carrot",
+        "berries",
+        "pineapple",
+        "blueberries",
+        "parsley",
+        "mustard",
+        "garlic",
+        "salt",
+        "tomatoes",
+        "spinach (raw)",
+        "vinegar"
+      ]
+    }
+  },
+  {
+    "id": "photo-1563551105",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1563551105/rgb.png",
+    "reference": {
+      "kcal": 194.4,
+      "proteinG": 6.7,
+      "carbsG": 29.0,
+      "fatG": 5.8
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1563551105",
+      "massG": 72.0,
+      "ingredients": [
+        "cream cheese",
+        "bagels"
+      ]
+    }
+  },
+  {
+    "id": "photo-1562703382",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1562703382/rgb.png",
+    "reference": {
+      "kcal": 203.9,
+      "proteinG": 7.0,
+      "carbsG": 31.3,
+      "fatG": 5.9
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1562703382",
+      "massG": 145.0,
+      "ingredients": [
+        "pizza",
+        "berries"
+      ]
+    }
+  },
+  {
+    "id": "photo-1566587102",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1566587102/rgb.png",
+    "reference": {
+      "kcal": 213.6,
+      "proteinG": 27.1,
+      "carbsG": 8.1,
+      "fatG": 7.5
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1566587102",
+      "massG": 146.0,
+      "ingredients": [
+        "chicken",
+        "millet",
+        "pepper",
+        "spinach (raw)",
+        "jalapenos",
+        "olive oil",
+        "garlic",
+        "onions",
+        "salt",
+        "tomatoes",
+        "bell peppers"
+      ]
+    }
+  },
+  {
+    "id": "photo-1564588889",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1564588889/rgb.png",
+    "reference": {
+      "kcal": 234.5,
+      "proteinG": 24.1,
+      "carbsG": 22.4,
+      "fatG": 5.0
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1564588889",
+      "massG": 346.0,
+      "ingredients": [
+        "egg whites",
+        "blueberries",
+        "greek yogurt",
+        "chia seeds",
+        "milk"
+      ]
+    }
+  },
+  {
+    "id": "photo-1563295044",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1563295044/rgb.png",
+    "reference": {
+      "kcal": 242.0,
+      "proteinG": 7.9,
+      "carbsG": 25.8,
+      "fatG": 12.2
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1563295044",
+      "massG": 158.0,
+      "ingredients": [
+        "yam",
+        "sweet potato",
+        "pineapple",
+        "olive oil",
+        "bacon"
+      ]
+    }
+  },
+  {
+    "id": "photo-1563551134",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1563551134/rgb.png",
+    "reference": {
+      "kcal": 246.9,
+      "proteinG": 16.8,
+      "carbsG": 29.7,
+      "fatG": 6.0
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1563551134",
+      "massG": 173.0,
+      "ingredients": [
+        "bagels",
+        "cream cheese",
+        "egg whites"
+      ]
+    }
+  },
+  {
+    "id": "photo-1560456370",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1560456370/rgb.png",
+    "reference": {
+      "kcal": 258.4,
+      "proteinG": 30.9,
+      "carbsG": 14.9,
+      "fatG": 7.6
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1560456370",
+      "massG": 186.0,
+      "ingredients": [
+        "green beans",
+        "garlic",
+        "zucchini",
+        "lemon juice",
+        "pumpkin seeds",
+        "salt",
+        "thyme",
+        "carrot",
+        "chicken",
+        "rosemary",
+        "basil",
+        "vinegar",
+        "spinach (raw)",
+        "white rice",
+        "olive oil",
+        "squash",
+        "parsley",
+        "mustard",
+        "lettuce",
+        "mixed greens",
+        "pepper",
+        "wheat berry",
+        "arugula"
+      ]
+    }
+  },
+  {
+    "id": "photo-1561667238",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1561667238/rgb.png",
+    "reference": {
+      "kcal": 268.8,
+      "proteinG": 23.5,
+      "carbsG": 15.3,
+      "fatG": 12.3
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1561667238",
+      "massG": 165.0,
+      "ingredients": [
+        "caesar salad",
+        "salt",
+        "sugar",
+        "garlic",
+        "soy sauce",
+        "bok choy",
+        "white rice",
+        "pork",
+        "pepper"
+      ]
+    }
+  },
+  {
+    "id": "photo-1566328745",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1566328745/rgb.png",
+    "reference": {
+      "kcal": 282.0,
+      "proteinG": 52.1,
+      "carbsG": 1.4,
+      "fatG": 6.1
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1566328745",
+      "massG": 203.0,
+      "ingredients": [
+        "chicken",
+        "cherry tomatoes"
+      ]
+    }
+  },
+  {
+    "id": "photo-1562788568",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1562788568/rgb.png",
+    "reference": {
+      "kcal": 289.2,
+      "proteinG": 11.4,
+      "carbsG": 46.9,
+      "fatG": 11.7
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1562788568",
+      "massG": 230.0,
+      "ingredients": [
+        "garlic",
+        "pilaf",
+        "green onions",
+        "onions",
+        "country rice",
+        "olive oil",
+        "salt",
+        "corn on the cob",
+        "fish"
+      ]
+    }
+  },
+  {
+    "id": "photo-1562774206",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1562774206/rgb.png",
+    "reference": {
+      "kcal": 298.8,
+      "proteinG": 12.1,
+      "carbsG": 26.3,
+      "fatG": 16.5
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1562774206",
+      "massG": 272.0,
+      "ingredients": [
+        "mixed greens",
+        "raspberries",
+        "berries",
+        "scrambled eggs",
+        "roasted potatoes",
+        "vinaigrette",
+        "cantaloupe",
+        "blackberries",
+        "granola"
+      ]
+    }
+  },
+  {
+    "id": "photo-1559850338",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1559850338/rgb.png",
+    "reference": {
+      "kcal": 307.1,
+      "proteinG": 11.7,
+      "carbsG": 19.1,
+      "fatG": 23.4
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1559850338",
+      "massG": 130.0,
+      "ingredients": [
+        "almonds",
+        "orange",
+        "broccoli"
+      ]
+    }
+  },
+  {
+    "id": "photo-1561654374",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1561654374/rgb.png",
+    "reference": {
+      "kcal": 326.4,
+      "proteinG": 19.4,
+      "carbsG": 13.1,
+      "fatG": 22.1
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1561654374",
+      "massG": 251.0,
+      "ingredients": [
+        "blackberries",
+        "mixed greens",
+        "raspberries",
+        "scrambled eggs",
+        "brussels sprouts",
+        "olive oil",
+        "pepper",
+        "salt",
+        "vinaigrette",
+        "granola"
+      ]
+    }
+  },
+  {
+    "id": "photo-1561578800",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1561578800/rgb.png",
+    "reference": {
+      "kcal": 338.4,
+      "proteinG": 13.3,
+      "carbsG": 38.6,
+      "fatG": 14.5
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1561578800",
+      "massG": 146.0,
+      "ingredients": [
+        "cheese pizza",
+        "salt",
+        "mustard",
+        "olive oil",
+        "blueberries",
+        "arugula",
+        "chard",
+        "vinegar",
+        "pepper",
+        "walnuts"
+      ]
+    }
+  },
+  {
+    "id": "photo-1560801020",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1560801020/rgb.png",
+    "reference": {
+      "kcal": 346.3,
+      "proteinG": 17.1,
+      "carbsG": 61.7,
+      "fatG": 5.9
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1560801020",
+      "massG": 250.0,
+      "ingredients": [
+        "cauliflower",
+        "garlic",
+        "spinach (raw)",
+        "parmesan cheese",
+        "wheat berry",
+        "chickpeas",
+        "pepper",
+        "chicken breast",
+        "cherry tomatoes",
+        "thyme",
+        "lemon juice",
+        "olive oil",
+        "parsley",
+        "kale",
+        "bulgur",
+        "salt"
+      ]
+    }
+  },
+  {
+    "id": "photo-1564427455",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1564427455/rgb.png",
+    "reference": {
+      "kcal": 354.3,
+      "proteinG": 31.2,
+      "carbsG": 4.2,
+      "fatG": 24.0
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1564427455",
+      "massG": 218.0,
+      "ingredients": [
+        "grilled chicken",
+        "olives",
+        "cherry tomatoes"
+      ]
+    }
+  },
+  {
+    "id": "photo-1561148021",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1561148021/rgb.png",
+    "reference": {
+      "kcal": 361.8,
+      "proteinG": 22.2,
+      "carbsG": 23.6,
+      "fatG": 19.9
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1561148021",
+      "massG": 216.0,
+      "ingredients": [
+        "garlic",
+        "mushroom",
+        "chard",
+        "chive",
+        "olive oil",
+        "onions",
+        "raspberries",
+        "mustard",
+        "salt",
+        "cheese pizza",
+        "kale",
+        "white rice",
+        "eggs",
+        "cream",
+        "vinegar",
+        "arugula",
+        "thyme",
+        "blueberries",
+        "almonds",
+        "zucchini",
+        "ground turkey",
+        "celery",
+        "carrot"
+      ]
+    }
+  },
+  {
+    "id": "photo-1561148042",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1561148042/rgb.png",
+    "reference": {
+      "kcal": 370.8,
+      "proteinG": 22.7,
+      "carbsG": 25.6,
+      "fatG": 20.0
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1561148042",
+      "massG": 245.0,
+      "ingredients": [
+        "raspberries",
+        "ground turkey",
+        "cream",
+        "green beans",
+        "celery",
+        "chard",
+        "garlic",
+        "zucchini",
+        "almonds",
+        "olive oil",
+        "carrot",
+        "thyme",
+        "kale",
+        "salt",
+        "white rice",
+        "eggs",
+        "blueberries",
+        "mustard",
+        "arugula",
+        "vinegar",
+        "mushroom",
+        "onions",
+        "cheese pizza",
+        "chive"
+      ]
+    }
+  },
+  {
+    "id": "photo-1565898402",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1565898402/rgb.png",
+    "reference": {
+      "kcal": 384.8,
+      "proteinG": 39.4,
+      "carbsG": 9.5,
+      "fatG": 19.5
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1565898402",
+      "massG": 229.0,
+      "ingredients": [
+        "garlic",
+        "salmon",
+        "green beans",
+        "vinegar",
+        "ginger",
+        "jalapenos",
+        "spinach (raw)",
+        "onions",
+        "lime",
+        "shallots",
+        "cilantro",
+        "millet",
+        "bok choy",
+        "spinach (cooked)",
+        "brown rice",
+        "beef",
+        "olive oil",
+        "lemon juice",
+        "salt",
+        "chili"
+      ]
+    }
+  },
+  {
+    "id": "photo-1562788601",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1562788601/rgb.png",
+    "reference": {
+      "kcal": 413.2,
+      "proteinG": 23.1,
+      "carbsG": 48.8,
+      "fatG": 19.1
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1562788601",
+      "massG": 287.0,
+      "ingredients": [
+        "fish",
+        "vinegar",
+        "corn on the cob",
+        "brown rice",
+        "country rice",
+        "basil",
+        "green onions",
+        "salt",
+        "cherry tomatoes",
+        "pepper",
+        "pork",
+        "lemon juice",
+        "parsley",
+        "pilaf",
+        "olive oil",
+        "onions",
+        "garlic",
+        "broccoli",
+        "shallots"
+      ]
+    }
+  },
+  {
+    "id": "photo-1560367980",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1560367980/rgb.png",
+    "reference": {
+      "kcal": 421.5,
+      "proteinG": 25.7,
+      "carbsG": 47.2,
+      "fatG": 21.1
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1560367980",
+      "massG": 254.0,
+      "ingredients": [
+        "asparagus",
+        "salt",
+        "onions",
+        "country rice",
+        "olive oil",
+        "green onions",
+        "pizza",
+        "spinach (raw)",
+        "fish",
+        "garlic"
+      ]
+    }
+  },
+  {
+    "id": "photo-1565118729",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1565118729/rgb.png",
+    "reference": {
+      "kcal": 435.5,
+      "proteinG": 41.9,
+      "carbsG": 9.0,
+      "fatG": 24.3
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1565118729",
+      "massG": 248.0,
+      "ingredients": [
+        "shallots",
+        "salt",
+        "kale",
+        "onions",
+        "olive oil",
+        "chard",
+        "vinegar",
+        "beef",
+        "spinach (cooked)",
+        "millet",
+        "bok choy"
+      ]
+    }
+  },
+  {
+    "id": "photo-1563389600",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1563389600/rgb.png",
+    "reference": {
+      "kcal": 451.4,
+      "proteinG": 44.5,
+      "carbsG": 2.9,
+      "fatG": 29.0
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1563389600",
+      "massG": 264.0,
+      "ingredients": [
+        "grilled chicken",
+        "cherry tomatoes"
+      ]
+    }
+  },
+  {
+    "id": "photo-1559849466",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1559849466/rgb.png",
+    "reference": {
+      "kcal": 467.6,
+      "proteinG": 14.5,
+      "carbsG": 44.4,
+      "fatG": 30.4
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1559849466",
+      "massG": 262.0,
+      "ingredients": [
+        "pears",
+        "almonds"
+      ]
+    }
+  },
+  {
+    "id": "photo-1564773942",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1564773942/rgb.png",
+    "reference": {
+      "kcal": 491.9,
+      "proteinG": 52.5,
+      "carbsG": 25.1,
+      "fatG": 19.9
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1564773942",
+      "massG": 442.0,
+      "ingredients": [
+        "garlic",
+        "salmon",
+        "cherry tomatoes",
+        "chicken breast",
+        "mayonnaise",
+        "chive",
+        "broccoli",
+        "shallots",
+        "pineapple",
+        "pepper",
+        "pickles",
+        "arugula",
+        "lentils",
+        "olive oil",
+        "kale",
+        "parsley",
+        "lemon juice",
+        "salt"
+      ]
+    }
+  },
+  {
+    "id": "photo-1560801883",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1560801883/rgb.png",
+    "reference": {
+      "kcal": 512.1,
+      "proteinG": 42.6,
+      "carbsG": 34.6,
+      "fatG": 22.1
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1560801883",
+      "massG": 315.0,
+      "ingredients": [
+        "arugula",
+        "chicken breast",
+        "cherry tomatoes",
+        "spinach (raw)",
+        "squash",
+        "wheat berry",
+        "parmesan cheese",
+        "garlic",
+        "rosemary",
+        "zucchini",
+        "parsley",
+        "salt",
+        "cauliflower",
+        "white rice",
+        "thyme",
+        "pepperoni pizza",
+        "pork",
+        "olive oil",
+        "onions"
+      ]
+    }
+  },
+  {
+    "id": "photo-1565894910",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1565894910/rgb.png",
+    "reference": {
+      "kcal": 537.1,
+      "proteinG": 18.2,
+      "carbsG": 67.9,
+      "fatG": 21.4
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1565894910",
+      "massG": 179.0,
+      "ingredients": [
+        "pizza",
+        "cheese pizza",
+        "cookies"
+      ]
+    }
+  },
+  {
+    "id": "photo-1566849987",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1566849987/rgb.png",
+    "reference": {
+      "kcal": 563.0,
+      "proteinG": 80.7,
+      "carbsG": 20.5,
+      "fatG": 16.6
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1566849987",
+      "massG": 540.0,
+      "ingredients": [
+        "olives",
+        "carrot",
+        "chicken",
+        "cherry tomatoes",
+        "onions"
+      ]
+    }
+  },
+  {
+    "id": "photo-1563998323",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1563998323/rgb.png",
+    "reference": {
+      "kcal": 634.5,
+      "proteinG": 53.0,
+      "carbsG": 35.3,
+      "fatG": 32.5
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1563998323",
+      "massG": 574.0,
+      "ingredients": [
+        "roasted potatoes",
+        "shallots",
+        "olive oil",
+        "tatsoi",
+        "butter",
+        "jalapenos",
+        "wheat berry",
+        "mushroom",
+        "steak",
+        "oregano",
+        "chicken",
+        "pepper",
+        "salt",
+        "garlic",
+        "white wine",
+        "cilantro",
+        "vinegar",
+        "thyme",
+        "lemon juice",
+        "rosemary",
+        "arugula",
+        "basil",
+        "brown rice",
+        "cream",
+        "parsley",
+        "cauliflower"
+      ]
+    }
+  },
+  {
+    "id": "photo-1566590007",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1566590007/rgb.png",
+    "reference": {
+      "kcal": 740.8,
+      "proteinG": 61.8,
+      "carbsG": 58.0,
+      "fatG": 29.2
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1566590007",
+      "massG": 457.0,
+      "ingredients": [
+        "bell peppers",
+        "garlic",
+        "tomatoes",
+        "salt",
+        "onions",
+        "olive oil",
+        "pizza",
+        "pepper",
+        "tofu",
+        "jalapenos",
+        "spinach (raw)",
+        "chicken",
+        "millet"
+      ]
+    }
+  },
+  {
+    "id": "photo-1568305257",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1568305257/rgb.png",
+    "reference": {
+      "kcal": 837.1,
+      "proteinG": 52.1,
+      "carbsG": 9.3,
+      "fatG": 65.5
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1568305257",
+      "massG": 420.0,
+      "ingredients": [
+        "turkey bacon",
+        "salt",
+        "bell peppers",
+        "mustard",
+        "olive oil",
+        "cucumbers",
+        "vinegar",
+        "scrambled eggs",
+        "garlic",
+        "radishes"
+      ]
+    }
+  },
+  {
+    "id": "photo-1566328831",
+    "set": "photo",
+    "imageUrl": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1566328831/rgb.png",
+    "reference": {
+      "kcal": 941.6,
+      "proteinG": 78.1,
+      "carbsG": 85.8,
+      "fatG": 30.0
+    },
+    "source": {
+      "dataset": "Nutrition5k (Google Research), test split",
+      "license": "CC BY 4.0",
+      "dishId": "dish_1566328831",
+      "massG": 500.0,
+      "ingredients": [
+        "pizza",
+        "cherry tomatoes",
+        "chicken",
+        "pineapple",
+        "olives"
+      ]
+    }
+  }
+]

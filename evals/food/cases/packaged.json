@@ -1,0 +1,302 @@
+[
+  {
+    "id": "packaged-04913207",
+    "set": "packaged",
+    "imageUrl": "https://images.openfoodfacts.org/images/products/000/000/491/3207/front_en.96.full.jpg",
+    "text": "I had the whole thing.",
+    "reference": {
+      "kcal": 140.0,
+      "proteinG": 0.0,
+      "carbsG": 38.0,
+      "fatG": 0.0
+    },
+    "source": {
+      "dataset": "Open Food Facts",
+      "license": "Data ODbL 1.0; images CC BY-SA 3.0. (c) Open Food Facts contributors",
+      "barcode": "04913207",
+      "product": "Sprite: Soda Lemon-lime",
+      "quantity": "12 FL OZ (355 mL)",
+      "url": "https://world.openfoodfacts.org/product/04913207"
+    }
+  },
+  {
+    "id": "packaged-04904403",
+    "set": "packaged",
+    "imageUrl": "https://images.openfoodfacts.org/images/products/000/000/490/4403/front_en.93.full.jpg",
+    "text": "I had the whole thing.",
+    "reference": {
+      "kcal": 243.0,
+      "proteinG": 0.0,
+      "carbsG": 67.8,
+      "fatG": 0.0
+    },
+    "source": {
+      "dataset": "Open Food Facts",
+      "license": "Data ODbL 1.0; images CC BY-SA 3.0. (c) Open Food Facts contributors",
+      "barcode": "04904403",
+      "product": "Coca-Cola: Coke 20z",
+      "quantity": "20 fl. oz (591 mL)",
+      "url": "https://world.openfoodfacts.org/product/04904403"
+    }
+  },
+  {
+    "id": "packaged-01208500",
+    "set": "packaged",
+    "imageUrl": "https://images.openfoodfacts.org/images/products/000/000/120/8500/front_en.50.full.jpg",
+    "text": "I had the whole thing.",
+    "reference": {
+      "kcal": 170.0,
+      "proteinG": 0.0,
+      "carbsG": 46.0,
+      "fatG": 0.0
+    },
+    "source": {
+      "dataset": "Open Food Facts",
+      "license": "Data ODbL 1.0; images CC BY-SA 3.0. (c) Open Food Facts contributors",
+      "barcode": "01208500",
+      "product": "Mountain Dew: Mountain Dew",
+      "quantity": "12 FL OZ (355 mL)",
+      "url": "https://world.openfoodfacts.org/product/01208500"
+    }
+  },
+  {
+    "id": "packaged-0611269818994",
+    "set": "packaged",
+    "imageUrl": "https://images.openfoodfacts.org/images/products/061/126/981/8994/front_en.93.full.jpg",
+    "text": "I had the whole thing.",
+    "reference": {
+      "kcal": 160.0,
+      "proteinG": 0.0,
+      "carbsG": 41.0,
+      "fatG": 0.0
+    },
+    "source": {
+      "dataset": "Open Food Facts",
+      "license": "Data ODbL 1.0; images CC BY-SA 3.0. (c) Open Food Facts contributors",
+      "barcode": "0611269818994",
+      "product": "Red Bull: Energy Drink",
+      "quantity": "12 fl oz",
+      "url": "https://world.openfoodfacts.org/product/0611269818994"
+    }
+  },
+  {
+    "id": "packaged-0857111004232",
+    "set": "packaged",
+    "imageUrl": "https://images.openfoodfacts.org/images/products/085/711/100/4232/front_en.26.full.jpg",
+    "text": "I had the whole thing.",
+    "reference": {
+      "kcal": 200.0,
+      "proteinG": 12.0,
+      "carbsG": 23.0,
+      "fatG": 8.0
+    },
+    "source": {
+      "dataset": "Open Food Facts",
+      "license": "Data ODbL 1.0; images CC BY-SA 3.0. (c) Open Food Facts contributors",
+      "barcode": "0857111004232",
+      "product": "RXBAR: Chocolate Sea Salt",
+      "quantity": "52g",
+      "url": "https://world.openfoodfacts.org/product/0857111004232"
+    }
+  },
+  {
+    "id": "packaged-0839138003023",
+    "set": "packaged",
+    "imageUrl": "https://images.openfoodfacts.org/images/products/083/913/800/3023/front_en.860.full.jpg",
+    "text": "I had the whole thing.",
+    "reference": {
+      "kcal": 190.0,
+      "proteinG": 16.0,
+      "carbsG": 14.0,
+      "fatG": 8.0
+    },
+    "source": {
+      "dataset": "Open Food Facts",
+      "license": "Data ODbL 1.0; images CC BY-SA 3.0. (c) Open Food Facts contributors",
+      "barcode": "0839138003023",
+      "product": "Chef Robert Irvine's, Rite Traynch, Worldwide Sport Nutritional Supplements Inc.: Fit Crunch Chocolate Peanut Butter",
+      "quantity": "1.62 oz (46 g)",
+      "url": "https://world.openfoodfacts.org/product/0839138003023"
+    }
+  },
+  {
+    "id": "packaged-0036632020192",
+    "set": "packaged",
+    "imageUrl": "https://images.openfoodfacts.org/images/products/003/663/202/0192/front_en.148.full.jpg",
+    "text": "I had the whole thing.",
+    "reference": {
+      "kcal": 90.0,
+      "proteinG": 15.0,
+      "carbsG": 6.0,
+      "fatG": 0.0
+    },
+    "source": {
+      "dataset": "Open Food Facts",
+      "license": "Data ODbL 1.0; images CC BY-SA 3.0. (c) Open Food Facts contributors",
+      "barcode": "0036632020192",
+      "product": "Oikos: OIKOS TRIPLE ZERO Strawberry Flavored",
+      "quantity": "one 5.3 oz (150 g) cup, as pictured; the listing is for an 18-cup pack, the reference is one cup's label",
+      "url": "https://world.openfoodfacts.org/product/0036632020192"
+    }
+  },
+  {
+    "id": "packaged-0689544080008",
+    "set": "packaged",
+    "imageUrl": "https://images.openfoodfacts.org/images/products/068/954/408/0008/front_en.108.full.jpg",
+    "text": "I had the whole thing.",
+    "reference": {
+      "kcal": 80.0,
+      "proteinG": 16.0,
+      "carbsG": 5.0,
+      "fatG": 0.0
+    },
+    "source": {
+      "dataset": "Open Food Facts",
+      "license": "Data ODbL 1.0; images CC BY-SA 3.0. (c) Open Food Facts contributors",
+      "barcode": "0689544080008",
+      "product": "Fage: Total 0% Milkfat",
+      "quantity": "5.3oz",
+      "url": "https://world.openfoodfacts.org/product/0689544080008"
+    }
+  },
+  {
+    "id": "packaged-0010700808806",
+    "set": "packaged",
+    "imageUrl": "https://images.openfoodfacts.org/images/products/001/070/080/8806/front_en.6.full.jpg",
+    "text": "I had the whole thing.",
+    "reference": {
+      "kcal": 250.0,
+      "proteinG": 6.0,
+      "carbsG": 29.0,
+      "fatG": 13.0
+    },
+    "source": {
+      "dataset": "Open Food Facts",
+      "license": "Data ODbL 1.0; images CC BY-SA 3.0. (c) Open Food Facts contributors",
+      "barcode": "0010700808806",
+      "product": "Hershey's: Payday, 1.85 oz",
+      "quantity": "1.85oz",
+      "url": "https://world.openfoodfacts.org/product/0010700808806"
+    }
+  },
+  {
+    "id": "packaged-0070662010037",
+    "set": "packaged",
+    "imageUrl": "https://images.openfoodfacts.org/images/products/007/066/201/0037/front_en.111.full.jpg",
+    "text": "I had the whole thing.",
+    "reference": {
+      "kcal": 380.0,
+      "proteinG": 9.0,
+      "carbsG": 53.0,
+      "fatG": 14.0
+    },
+    "source": {
+      "dataset": "Open Food Facts",
+      "license": "Data ODbL 1.0; images CC BY-SA 3.0. (c) Open Food Facts contributors",
+      "barcode": "0070662010037",
+      "product": "Nissin: Chicken Ramen Noodle Soup",
+      "quantity": "3 oz",
+      "url": "https://world.openfoodfacts.org/product/0070662010037"
+    }
+  },
+  {
+    "id": "packaged-03444009",
+    "set": "packaged",
+    "imageUrl": "https://images.openfoodfacts.org/images/products/000/000/344/4009/front_en.180.full.jpg",
+    "text": "I had the whole thing.",
+    "reference": {
+      "kcal": 205.0,
+      "proteinG": 4.0,
+      "carbsG": 24.0,
+      "fatG": 12.0
+    },
+    "source": {
+      "dataset": "Open Food Facts",
+      "license": "Data ODbL 1.0; images CC BY-SA 3.0. (c) Open Food Facts contributors",
+      "barcode": "03444009",
+      "product": "Reese's: Reese's 2 Peanut Butter Cups",
+      "quantity": "2 pieces, 1.5 oz (42 g)",
+      "url": "https://world.openfoodfacts.org/product/03444009"
+    }
+  },
+  {
+    "id": "packaged-0894455000254",
+    "set": "packaged",
+    "imageUrl": "https://images.openfoodfacts.org/images/products/089/445/500/0254/front_en.63.full.jpg",
+    "text": "I had the whole thing.",
+    "reference": {
+      "kcal": 220.0,
+      "proteinG": 4.0,
+      "carbsG": 20.0,
+      "fatG": 14.0
+    },
+    "source": {
+      "dataset": "Open Food Facts",
+      "license": "Data ODbL 1.0; images CC BY-SA 3.0. (c) Open Food Facts contributors",
+      "barcode": "0894455000254",
+      "product": "Justins: Dark Chocolate Peanut Butter Cups",
+      "quantity": "1.4 oz",
+      "url": "https://world.openfoodfacts.org/product/0894455000254"
+    }
+  },
+  {
+    "id": "packaged-0042272000708",
+    "set": "packaged",
+    "imageUrl": "https://images.openfoodfacts.org/images/products/004/227/200/0708/front_en.9.full.jpg",
+    "text": "I had the whole thing.",
+    "reference": {
+      "kcal": 310.0,
+      "proteinG": 10.0,
+      "carbsG": 48.0,
+      "fatG": 9.0
+    },
+    "source": {
+      "dataset": "Open Food Facts",
+      "license": "Data ODbL 1.0; images CC BY-SA 3.0. (c) Open Food Facts contributors",
+      "barcode": "0042272000708",
+      "product": "Amy's Kitchen, Amy's Kitchen Inc.: Non-Dairy organic bean and rice frozen burrito",
+      "quantity": "6.0 oz",
+      "url": "https://world.openfoodfacts.org/product/0042272000708"
+    }
+  },
+  {
+    "id": "packaged-00387675",
+    "set": "packaged",
+    "imageUrl": "https://images.openfoodfacts.org/images/products/000/000/038/7675/front_en.39.full.jpg",
+    "text": "I had the whole thing.",
+    "reference": {
+      "kcal": 600.0,
+      "proteinG": 26.0,
+      "carbsG": 77.0,
+      "fatG": 20.0
+    },
+    "source": {
+      "dataset": "Open Food Facts",
+      "license": "Data ODbL 1.0; images CC BY-SA 3.0. (c) Open Food Facts contributors",
+      "barcode": "00387675",
+      "product": "Trader Joe's: Black Bean & Monterey Jack Cheese Burrito in a Flour Tortilla",
+      "quantity": "269 g",
+      "url": "https://world.openfoodfacts.org/product/00387675"
+    }
+  },
+  {
+    "id": "packaged-0072030014821",
+    "set": "packaged",
+    "imageUrl": "https://images.openfoodfacts.org/images/products/007/203/001/4821/front_en.102.full.jpg",
+    "text": "I had the whole thing.",
+    "reference": {
+      "kcal": 190.0,
+      "proteinG": 2.0,
+      "carbsG": 27.0,
+      "fatG": 9.0
+    },
+    "source": {
+      "dataset": "Open Food Facts",
+      "license": "Data ODbL 1.0; images CC BY-SA 3.0. (c) Open Food Facts contributors",
+      "barcode": "0072030014821",
+      "product": "Little Bites: Chocolate Chip Muffins",
+      "quantity": "1.65 oz",
+      "url": "https://world.openfoodfacts.org/product/0072030014821"
+    }
+  }
+]
