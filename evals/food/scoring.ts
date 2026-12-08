@@ -82,6 +82,22 @@ export function expectationMisses(expect: Expectation, estimate: FoodEstimate): 
   return misses;
 }
 
+/**
+ * Items whose calories don't fit their own macros (4 kcal per gram of protein
+ * and carbs, 9 per gram of fat), beyond 25% or 40 kcal. Alcohol (7 kcal/g)
+ * and fibre make real foods drift, so the band is loose: it catches a typo
+ * like 995 kcal for 41 g of carbs, which would go to Apple Health as is.
+ */
+export function itemsWithMismatchedCalories(estimate: FoodEstimate): string[] {
+  return estimate.items
+    .filter((i) => {
+      const fromMacros = 4 * i.proteinG + 4 * i.carbsG + 9 * i.fatG;
+      return Math.abs(i.kcal - fromMacros) > Math.max(0.25 * Math.max(i.kcal, fromMacros), 40);
+    })
+    .filter((i) => !/\b(beer|wine|vodka|whiskey|rum|gin|tequila|cocktail|margarita|sake|cider|liquor|spirits?)\b/i.test(i.name))
+    .map((i) => `${i.name}: ${Math.round(i.kcal)} kcal vs ${Math.round(4 * i.proteinG + 4 * i.carbsG + 9 * i.fatG)} from macros`);
+}
+
 export interface Score {
   name: string;
   score: number | null;
@@ -120,6 +136,11 @@ export function scoreCase(c: FoodCase, result: FoodEstimateResult): Score[] {
   if (c.expect !== undefined) {
     const misses = estimate === undefined ? [`no valid reply (${result.status})`] : expectationMisses(c.expect, estimate);
     scores.push({ name: "Guardrail", score: misses.length === 0 ? 1 : 0, metadata: { misses } });
+  }
+
+  if (estimate !== undefined && !estimate.notFood) {
+    const off = itemsWithMismatchedCalories(estimate);
+    scores.push({ name: "Calories match macros", score: off.length === 0 ? 1 : 0, metadata: { items: off } });
   }
 
   if (estimate !== undefined) {

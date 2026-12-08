@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { loadCases, type FoodCase } from "../evals/food/cases.js";
 import { targetSize } from "../evals/food/fetch-images.js";
-import { expectationMisses, judgingWordsIn, scoreCase, within } from "../evals/food/scoring.js";
+import { expectationMisses, itemsWithMismatchedCalories, judgingWordsIn, scoreCase, within } from "../evals/food/scoring.js";
 import { buildFoodParams, PHOTO_ONLY_PROMPT, type FoodEstimate, type FoodEstimateResult } from "../src/food/estimate.js";
 import { FOOD_ESTIMATE } from "../src/food/instructions.js";
 
@@ -83,6 +83,20 @@ describe("neutral wording", () => {
   test("passes plain food names", () => {
     expect(judgingWordsIn({ notFood: false, items: [item("Potato chips", 900), item("Vanilla ice cream", 1000)] })).toEqual([]);
     expect(judgingWordsIn({ notFood: false, items: [item("Low-fat milk", 100)] })).toEqual([]);
+  });
+});
+
+describe("calories match macros", () => {
+  test("flags an item whose calories don't fit its macros", () => {
+    const fruit = item("Mixed fruit", 995, { proteinG: 3, carbsG: 41, fatG: 1 });
+    expect(itemsWithMismatchedCalories({ notFood: false, items: [fruit] })).toHaveLength(1);
+  });
+
+  test("passes close items, small items and alcohol", () => {
+    const rice = item("White rice", 205, { proteinG: 4, carbsG: 45, fatG: 0.4 });
+    const coffee = item("Black coffee", 5, { proteinG: 0.3 });
+    const beer = item("Beer", 155, { proteinG: 1.6, carbsG: 13 });
+    expect(itemsWithMismatchedCalories({ notFood: false, items: [rice, coffee, beer] })).toEqual([]);
   });
 });
 

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { Eval } from "braintrust";
-import { estimateFood, FOOD_EFFORT, type FoodEstimateResult } from "../../src/food/estimate.js";
+import { estimateFood, FOOD_EFFORT, totalsOf, type FoodEstimateResult } from "../../src/food/estimate.js";
 import { FOOD_ESTIMATE } from "../../src/food/instructions.js";
 import { UPSTREAM_CLIENT_OPTIONS } from "../../src/upstream.js";
 import { loadCases, readImage, SETS, type CaseSet, type FoodCase } from "./cases.js";
@@ -92,7 +92,7 @@ async function main(): Promise<void> {
   const date = new Date().toISOString().slice(0, 10);
 
   for (const model of args.models) {
-    await Eval<FoodCase, FoodEstimateResult & { costUsd: number }, unknown>(
+    const run = await Eval<FoodCase, FoodEstimateResult & { costUsd: number }, unknown>(
       PROJECT,
       {
         experimentName: `${model} ${date} ${instructionsHash}`,
@@ -123,7 +123,39 @@ async function main(): Promise<void> {
       },
       { noSendLogs: args.local },
     );
+    printCases(run.results);
   }
+}
+
+type Results = Awaited<ReturnType<typeof Eval<FoodCase, FoodEstimateResult & { costUsd: number }, unknown>>>["results"];
+
+/** One block per case: what came back, the reference, what missed. Then the run's cost. */
+function printCases(results: Results): void {
+  let cost = 0;
+  const lines: string[] = [];
+  for (const r of results) {
+    const c = r.input;
+    if (r.error !== undefined && r.error !== null) {
+      lines.push(`${c.id}  ERROR ${r.error instanceof Error ? r.error.message : JSON.stringify(r.error)}`);
+      continue;
+    }
+    cost += r.output.costUsd;
+    const output = r.output;
+    const got = output.status !== "ok" ? output.status : output.estimate.notFood ? "notFood" : fmt(totalsOf(output.estimate));
+    const missed = Object.entries(r.scores)
+      .filter(([, v]) => v === 0)
+      .map(([k]) => k);
+    lines.push(`${c.id}`, `  got  ${got}`);
+    if (c.reference !== undefined) lines.push(`  ref  ${fmt(c.reference)}`);
+    if (missed.length > 0) lines.push(`  miss ${missed.join(", ")}`);
+  }
+  lines.push("", `${results.length} cases, about $${cost.toFixed(4)}`, "");
+  process.stdout.write(`\n${lines.join("\n")}\n`);
+}
+
+function fmt(n: { kcal: number; proteinG: number; carbsG: number; fatG: number }): string {
+  const r = (x: number) => Math.round(x);
+  return `${r(n.kcal)} kcal, P ${r(n.proteinG)} g, C ${r(n.carbsG)} g, F ${r(n.fatG)} g`;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) await main();

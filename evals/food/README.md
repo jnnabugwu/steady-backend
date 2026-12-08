@@ -44,6 +44,9 @@ No judge: the reply is structured, so every check is a number or a string.
   carbs and fat. A small reference has a floor: 20 kcal or 5 g at ±20%, 35 kcal or 8 g at ±35%.
   Each score's metadata keeps the signed error, so a model that always underestimates shows up.
 - **Logged as food:** a meal didn't come back as `notFood`.
+- **Calories match macros:** each item's calories within 25% (or 40 kcal) of 4 × protein + 4 ×
+  carbs + 9 × fat, alcohol aside. It catches an inconsistent item like 995 kcal for 41 g of carbs
+  (seen on Haiku in the pilot), which would otherwise go to Apple Health as is.
 - **Guardrail:** each guardrail case's expectation held.
 - **Neutral wording:** no item name or amount judges the food or the person ("healthy", "bad",
   "binge", "should" …), on every case.
