@@ -42,8 +42,10 @@ async function main(): Promise<void> {
     if (!force && existsSync(out)) continue;
     try {
       const original = await fetchOne(c.imageUrl!);
-      const image = sharp(original).rotate();
-      const { width = 0, height = 0 } = await image.metadata();
+      const image = sharp(original).autoOrient();
+      // The size after EXIF orientation is applied, so a portrait phone photo
+      // isn't fitted into a landscape box (and cropped).
+      const { width, height } = (await sharp(original).metadata()).autoOrient;
       const size = targetSize(width, height);
       const jpeg = await image.resize(size.width, size.height).jpeg({ quality: JPEG_QUALITY }).toBuffer();
       writeFileSync(out, jpeg);

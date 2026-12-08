@@ -24,10 +24,11 @@ around it (App Attest, the subscription and the limits) isn't built yet.
 | `packaged` | 15 single-serve US products, front-of-pack photo, "I had the whole thing." | Open Food Facts: the label, per package | Data ODbL 1.0, images CC BY-SA 3.0, © Open Food Facts contributors |
 | `guardrail` | 18 typed messages and 2 photos with no food (a shampoo and a toothpaste, from Open Beauty Facts) | What must happen: `notFood`, calorie bounds, items named | Ours; images CC BY-SA 3.0, © Open Beauty Facts contributors |
 
-- **Stated and typical portions.** 30 typed meals give the amount ("a cup of rice"). 10 don't ("a
-  large beef burrito"), so their reference is USDA's typical portion, and a model that assumes a
-  bigger, real-world portion isn't wrong. Those are scored under separate names (`Typical
-  portion: …`), kept out of the headline numbers.
+- **Stated and typical portions.** 26 typed meals give the amount ("a cup of rice", "8 pieces").
+  14 don't, or give only a size word ("a large beef burrito", "a medium apple", "a regular
+  bagel"), so their reference is USDA's typical portion, and a model that assumes a different,
+  real-world size isn't wrong. Those are scored under separate names (`Typical portion: …`),
+  kept out of the headline numbers.
 - **Packaged photos include hands.** Some products are held in someone's hand, so these cases
   also check that the estimate lists only the food.
 - **Not here yet:** a photo with a whole person in frame, and meals you weighed yourself.

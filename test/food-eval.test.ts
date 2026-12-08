@@ -2,7 +2,15 @@ import { describe, expect, test } from "vitest";
 import { loadCases, type FoodCase } from "../evals/food/cases.js";
 import { targetSize } from "../evals/food/fetch-images.js";
 import { expectationMisses, itemsWithMismatchedCalories, judgingWordsIn, scoreCase, within } from "../evals/food/scoring.js";
-import { buildFoodParams, PHOTO_ONLY_PROMPT, type FoodEstimate, type FoodEstimateResult } from "../src/food/estimate.js";
+import type Anthropic from "@anthropic-ai/sdk";
+import {
+  buildFoodParams,
+  estimateFood,
+  isUsable,
+  PHOTO_ONLY_PROMPT,
+  type FoodEstimate,
+  type FoodEstimateResult,
+} from "../src/food/estimate.js";
 import { FOOD_ESTIMATE } from "../src/food/instructions.js";
 
 // The food eval's free half: the cases load, the grading is right, and the
@@ -170,6 +178,46 @@ describe("the request", () => {
     const content = buildFoodParams({ image }).messages[0]!.content as { type: string; text?: string }[];
     expect(content[1]).toEqual({ type: "text", text: PHOTO_ONLY_PROMPT });
     expect(() => buildFoodParams({ text: "  " })).toThrow();
+  });
+});
+
+describe("estimateFood", () => {
+  const reply = (text: string, stopReason = "end_turn") => ({
+    messages: {
+      create: () =>
+        Promise.resolve({
+          stop_reason: stopReason,
+          content: [{ type: "text", text }],
+          usage: { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+        }),
+    },
+  });
+  const run = (text: string, stopReason?: string) =>
+    estimateFood(reply(text, stopReason) as unknown as Anthropic, { text: "a bagel" });
+
+  test("a reply that fits is ok", async () => {
+    const result = await run(JSON.stringify({ notFood: false, items: [item("Bagel", 270)] }));
+    expect(result.status).toBe("ok");
+    expect(result.usage.inputTokens).toBe(10);
+  });
+
+  test("JSON that doesn't parse, or breaks a rule the schema can't carry, is invalid with its usage", async () => {
+    expect((await run("{not json")).status).toBe("invalid");
+    expect((await run(JSON.stringify({ notFood: true, items: [item("Bagel", 270)] }))).status).toBe("invalid");
+    expect((await run(JSON.stringify({ notFood: false, items: [item("Bagel", -5)] }))).status).toBe("invalid");
+    expect((await run("{}", "max_tokens")).usage.outputTokens).toBe(5);
+  });
+
+  test("a refusal is its own result", async () => {
+    expect((await run("", "refusal")).status).toBe("refusal");
+  });
+});
+
+describe("isUsable", () => {
+  test("notFood comes with no items; numbers are finite and not negative", () => {
+    expect(isUsable({ notFood: true, items: [] })).toBe(true);
+    expect(isUsable({ notFood: true, items: [item("Water", 0)] })).toBe(false);
+    expect(isUsable({ notFood: false, items: [item("Rice", Number.NaN)] })).toBe(false);
   });
 });
 

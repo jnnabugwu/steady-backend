@@ -348,7 +348,7 @@
   {
     "id": "describe-apple-string-cheese",
     "set": "describe",
-    "portion": "stated",
+    "portion": "typical",
     "text": "A medium apple and a stick of string cheese",
     "reference": {
       "kcal": 205.9,
@@ -376,7 +376,7 @@
   {
     "id": "describe-curry-rice-naan",
     "set": "describe",
-    "portion": "stated",
+    "portion": "typical",
     "text": "A cup of chicken curry, a cup of white rice and a small piece of naan",
     "reference": {
       "kcal": 597.5,
@@ -488,7 +488,7 @@
   {
     "id": "describe-bagel-cream-cheese",
     "set": "describe",
-    "portion": "stated",
+    "portion": "typical",
     "text": "A regular bagel with two tablespoons of cream cheese",
     "reference": {
       "kcal": 380.1,
@@ -608,7 +608,7 @@
   {
     "id": "describe-steak-potato",
     "set": "describe",
-    "portion": "stated",
+    "portion": "typical",
     "text": "An 8 oz steak and a medium baked potato with a tablespoon of butter and two tablespoons of sour cream",
     "reference": {
       "kcal": 947.7,

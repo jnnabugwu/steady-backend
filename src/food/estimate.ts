@@ -90,7 +90,23 @@ export type FoodEstimateResult =
   | { status: "refusal"; usage: FoodUsage }
   | { status: "invalid"; stopReason: string | null; usage: FoodUsage };
 
-/** One estimate. A refusal or a reply that doesn't parse is a result, not a throw. */
+/**
+ * Rules the JSON schema can't carry: `notFood` comes with no items, and every
+ * number is finite and not negative. A reply that breaks one is `invalid`,
+ * never written to Apple Health.
+ */
+export function isUsable(estimate: FoodEstimate): boolean {
+  if (estimate.notFood && estimate.items.length > 0) return false;
+  return estimate.items.every((i) =>
+    [i.kcal, i.proteinG, i.carbsG, i.fatG].every((n) => Number.isFinite(n) && n >= 0),
+  );
+}
+
+/**
+ * One estimate. A refusal, a cut-off reply or JSON that doesn't fit is a
+ * result (`refusal` or `invalid`), not a throw. Only the API itself failing
+ * (network, overload, a 4xx) throws, as the SDK's typed errors.
+ */
 export async function estimateFood(
   client: Anthropic,
   input: FoodEstimateInput,
@@ -98,7 +114,9 @@ export async function estimateFood(
   signal?: AbortSignal,
 ): Promise<FoodEstimateResult> {
   const params = buildFoodParams(input, model);
-  const message = await client.messages.parse(params, signal === undefined ? undefined : { signal });
+  // `create`, not `parse`: a reply whose JSON doesn't parse is still a reply
+  // with usage to count, not an exception.
+  const message = await client.messages.create(params, signal === undefined ? undefined : { signal });
   const usage: FoodUsage = {
     inputTokens: message.usage.input_tokens,
     outputTokens: message.usage.output_tokens,
@@ -106,11 +124,17 @@ export async function estimateFood(
     cacheWriteTokens: message.usage.cache_creation_input_tokens ?? 0,
   };
   if (message.stop_reason === "refusal") return { status: "refusal", usage };
-  // Parsed again with the schema: the request's static type has lost the format's.
-  const parsed = FoodEstimateSchema.safeParse(message.parsed_output);
-  if (message.stop_reason !== "end_turn" || !parsed.success) {
-    return { status: "invalid", stopReason: message.stop_reason, usage };
+  const invalid: FoodEstimateResult = { status: "invalid", stopReason: message.stop_reason, usage };
+  if (message.stop_reason !== "end_turn") return invalid;
+  const text = message.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return invalid;
   }
+  const parsed = FoodEstimateSchema.safeParse(json);
+  if (!parsed.success || !isUsable(parsed.data)) return invalid;
   return { status: "ok", estimate: parsed.data, usage };
 }
 
