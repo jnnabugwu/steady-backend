@@ -56,7 +56,11 @@ const bodies: Record<string, unknown> = {
     ],
   },
 };
-const food = { text: "two scrambled eggs, a slice of sourdough toast with butter and a latte", locale: "en-US" };
+const food = {
+  text: "two scrambled eggs, a slice of sourdough toast with butter and a latte",
+  locale: "en-US",
+  requestId: crypto.randomUUID(),
+};
 const body = kind === "food" ? food : bodies[kind];
 if (body === undefined) {
   console.error(`unknown kind ${kind}`);

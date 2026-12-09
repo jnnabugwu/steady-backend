@@ -17,8 +17,18 @@ locale `en-US` (its own system block after the instructions, as the endpoint sen
 locale). The endpoint around it (App Attest, the subscription and the limits) isn't measured
 here; `test/food-estimate.test.ts` covers it.
 
-The run of 2026-12-08 (instructions hash `5efe1cda6542`) came before the locale block was
-added, so the next run's hash differs.
+**Runs so far** (Opus 5.5, all 115 cases, one trial each):
+
+- **2026-12-08**, instructions hash `5efe1cda6542`: before the locale block.
+- **2026-12-09**, hash `3168d5496b53`, with the `en-US` locale block (Braintrust experiment
+  "opus 2026-12-09 3168d5496b53", about $0.60). Against 2026-12-08: guardrail, logged as food,
+  neutral wording, valid reply and calories-match-macros stayed at 100%; calories ±20% 63.0%
+  and ±35% 79.0%, unchanged (3 cases better and 3 worse at ±20%); protein ±20% 75.3% (was
+  76.6%), fat ±20% 64.2% (was 65.4%), carbs ±20% 56.8% (was 63.0%). Every carbs change is a
+  Nutrition5k plate photo (6 worse, 1 better): variation between single-trial runs on photos,
+  not the locale block. The one typed-meal change is `describe-burrito-large`, a typical-portion
+  case kept out of the headline numbers (1 to 0 on calories ±35% and carbs ±35%). The locale
+  block doesn't change accuracy or guardrails.
 
 ## The cases (`cases/`)
 

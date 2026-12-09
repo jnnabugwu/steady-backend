@@ -62,6 +62,12 @@ export interface LogEntry {
   recheck?: string;
   /** Something to look at, from a fixed list: `global_daily_limit` (a subscriber's request went past it). */
   alert?: string;
+  /**
+   * A food estimate's `requestId`, as `checkFoodLimits` found it: `new`,
+   * `free` (a retry of one already counted, not counted again) or `counted`
+   * (a retry past the free ones). Never the id itself.
+   */
+  retry?: string;
   /** A failed reply's counts: `true` once given back, `false` if giving them back failed. */
   refunded?: boolean;
 }

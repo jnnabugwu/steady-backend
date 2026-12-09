@@ -61,6 +61,13 @@ export class MemoryStore implements ProxyStore {
     return Promise.resolve(count);
   }
 
+  incrementKeepingExpiry(key: string, expireAtUnixSeconds: number): Promise<number> {
+    const count = (this.read<number>(`daily:${key}`) ?? 0) + 1;
+    const existing = this.values.get(`daily:${key}`);
+    this.write(`daily:${key}`, count, existing?.expiresAt ?? expireAtUnixSeconds * 1000);
+    return Promise.resolve(count);
+  }
+
   decrementDaily(key: string): Promise<void> {
     const count = this.read<number>(`daily:${key}`);
     const existing = this.values.get(`daily:${key}`);

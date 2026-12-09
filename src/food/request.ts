@@ -8,8 +8,9 @@ import type { SubscriptionProof } from "../subscription/subscription.js";
  * "POST /api/food/estimate").
  *
  * The app sends the meal as text, a photo, or both, plus the locale for
- * units; it never sends instruction or prompt text (the server owns those,
- * `instructions.ts`). Anything malformed or over a limit is a 400
+ * units and a `requestId` that's the same on every retry of the estimate
+ * (so a retry isn't counted twice, `checkFoodLimits`); it never sends
+ * instruction or prompt text (the server owns those, `instructions.ts`). Anything malformed or over a limit is a 400
  * `bad_request`.
  */
 
@@ -55,13 +56,19 @@ export interface FoodRequest {
   photo?: string;
   /** Hyphenated BCP 47 tag. */
   locale: string;
+  /** The app's id for this estimate, a UUID, in lower case: the same on every retry of it. */
+  requestId: string;
   subscription?: SubscriptionProof;
 }
+
+/** A UUID in its usual 8-4-4-4-12 hex form (zod's `uuid`: an RFC 9562 version and variant, or the nil or max UUID). */
+const requestIdSchema = z.uuid();
 
 const bodySchema = z.strictObject({
   text: z.string().optional(),
   photo: z.string().min(1).optional(),
   locale: z.string().min(1).max(LOCALE_MAX_CHARS),
+  requestId: z.string().max(36),
   subscription: z
     .strictObject({
       store: z.literal("app_store"),
@@ -75,6 +82,7 @@ export type FoodRejectReason =
   | "json"
   | "schema"
   | "locale"
+  | "request_id"
   | "no_meal"
   | "text_too_long"
   | "photo_base64"
@@ -106,9 +114,10 @@ export function parseFoodRequest(raw: string): FoodParseResult {
   }
   const parsed = bodySchema.safeParse(json);
   if (!parsed.success) return { ok: false, reason: "schema" };
-  const { text: rawText, photo, locale, subscription } = parsed.data;
+  const { text: rawText, photo, locale, requestId, subscription } = parsed.data;
 
   if (!LOCALE_PATTERN.test(locale)) return { ok: false, reason: "locale" };
+  if (!requestIdSchema.safeParse(requestId).success) return { ok: false, reason: "request_id" };
 
   // The limit is on what was sent, before trimming, as the app counts it.
   if (rawText !== undefined && codePoints(rawText) > FOOD_TEXT_MAX_CHARS) return { ok: false, reason: "text_too_long" };
@@ -128,6 +137,7 @@ export function parseFoodRequest(raw: string): FoodParseResult {
       ...(text === undefined ? {} : { text }),
       ...(photo === undefined ? {} : { photo }),
       locale: locale.replaceAll("_", "-"),
+      requestId: requestId.toLowerCase(),
       ...(subscription === undefined ? {} : { subscription }),
     },
   };

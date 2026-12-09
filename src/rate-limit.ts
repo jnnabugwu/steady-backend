@@ -127,13 +127,47 @@ export async function checkLimits(store: ProxyStore, request: LimitRequest, conf
 /** A food estimate: from a photo (with or without text), or described in words only. */
 export type FoodKind = "photo" | "described";
 
+/**
+ * How many times one `requestId` may be served again without counting, after
+ * the time it counted: a reply the phone never got (a dropped connection, its
+ * 60 s timeout firing near the proxy's 50 s deadline, a relaunch).
+ */
+export const FOOD_FREE_RETRIES_PER_REQUEST_ID = 2;
+
+/**
+ * The most retries served without counting, per subscription per kind per UTC
+ * day, whatever ids they carry. The bound on reuse: an app that reuses ids
+ * for different meals gets at most this many estimates a day past each limit
+ * (5 + 2 photos, 15 + 2 described). Past it a retry counts as a new estimate.
+ */
+export const FOOD_FREE_RETRIES_DAILY = 2;
+
+/**
+ * How long a `requestId` is remembered after the UTC day it was first taken
+ * ends, so a retry just after midnight still isn't counted again. Its
+ * counter's expiry is set once, when it's created: reuse never extends it.
+ */
+export const FOOD_REQUEST_ID_GRACE_SECONDS = 60 * 60;
+
 export interface FoodLimitRequest {
   /** The attested key's hash, or `dev-bypass`. */
   subject: string;
   kind: FoodKind;
   /** The verified subscription's id, or `null` (the dev bypass only: food always needs a subscription otherwise). */
   subscriptionId: string | null;
+  /** The app's id for this estimate (a UUID, lower case), the same on every retry of it. */
+  requestId: string;
 }
+
+/**
+ * What `checkFoodLimits` did with the request's `requestId`: `new` (its first
+ * time, counted), `free` (a retry of one already counted: not counted again),
+ * or `counted` (a retry past `FOOD_FREE_RETRIES_PER_REQUEST_ID` or
+ * `FOOD_FREE_RETRIES_DAILY`, counted like a new estimate). Logged as `retry`.
+ */
+export type FoodRetry = "new" | "free" | "counted";
+
+export type FoodLimitResult = (LimitResult & { ok: false }) | (LimitResult & { ok: true; retry: FoodRetry });
 
 /**
  * The food estimate's limits (steady-backend#12): per subscription per UTC
@@ -145,18 +179,54 @@ export interface FoodLimitRequest {
  * one backstop on what the proxy spends at Anthropic. As for the coach, past
  * it a subscriber only raises an alert; the dev bypass (no subscription) is
  * refused (`global`), and its own allowance is counted per attested subject.
+ *
+ * **A retry isn't counted twice.** Each `requestId` has a counter of the
+ * attempts taken with it (`food-id:<kind>:<owner>:<id>`), given back like
+ * every other count when the attempt fails. The first attempt counts as
+ * usual. While an earlier attempt with the same id stands (served, or still
+ * running), the next `FOOD_FREE_RETRIES_PER_REQUEST_ID` are served without
+ * counting against the day's limit, even when that limit is now used up:
+ * the meal was already paid for. They draw instead on
+ * `FOOD_FREE_RETRIES_DAILY` (`food-retry-<kind>:<day>:<owner>`); past
+ * either, a retry counts as a new estimate. Free retries still count towards
+ * the global daily count, since each is a real call to Anthropic.
+ *
+ * Nothing from the meal is kept: the id is random, made by the app.
  */
 export async function checkFoodLimits(
   store: ProxyStore,
   request: FoodLimitRequest,
   config: Config,
   now: Date,
-): Promise<LimitResult> {
+): Promise<FoodLimitResult> {
   const { day, resetAt } = utcDay(now);
   const owner = request.subscriptionId ?? `key:${request.subject}`;
+  const refuseGlobal = request.subscriptionId === null;
+  const idKey = `food-id:${request.kind}:${owner}:${request.requestId}`;
+
+  const attempt = await store.incrementKeepingExpiry(idKey, resetAt + FOOD_REQUEST_ID_GRACE_SECONDS);
+  const isRetry = attempt > 1;
+
+  if (isRetry && attempt <= 1 + FOOD_FREE_RETRIES_PER_REQUEST_ID) {
+    const free: Allowance = { key: `food-retry-${request.kind}:${day}:${owner}`, limit: FOOD_FREE_RETRIES_DAILY, resetAt, scope: request.kind };
+    const taken = await take(store, free, config, now, refuseGlobal);
+    if (taken.ok) return { ...taken, counted: [...taken.counted, idKey], retry: "free" };
+    if (taken.scope === "global") {
+      await store.decrementDaily(idKey);
+      return taken;
+    }
+    // Today's free retries are used up: it counts as a new estimate.
+  }
+
   const limit = request.kind === "photo" ? config.foodPhotoDailyLimit : config.foodDescribedDailyLimit;
   const own: Allowance = { key: `food-${request.kind}:${day}:${owner}`, limit, resetAt, scope: request.kind };
-  return take(store, own, config, now, request.subscriptionId === null);
+  const taken = await take(store, own, config, now, refuseGlobal);
+  if (!taken.ok) {
+    // Refused: the attempt doesn't stand, so the id isn't marked as counted.
+    await store.decrementDaily(idKey);
+    return taken;
+  }
+  return { ...taken, counted: [...taken.counted, idKey], retry: isRetry ? "counted" : "new" };
 }
 
 /** Gives back a failed reply's counts. */

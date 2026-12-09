@@ -29,7 +29,10 @@ export const foodStatus = (code: ErrorCode): number => (code === "refusal" ? 422
  *
  * The order is the coach's: kill switch, body size, App Attest, body,
  * subscription (always required here), limits. An estimate counts only when
- * it comes back: any failure after the limits gives the counts back.
+ * it comes back: any failure after the limits gives the counts back,
+ * including its `requestId`'s, so a failed first attempt doesn't leave the id
+ * marked as counted. A retry with the same `requestId` isn't counted again
+ * (`checkFoodLimits`).
  */
 export async function handleFoodEstimate(request: Request, deps: Deps): Promise<Response> {
   const started = Date.now();
@@ -76,12 +79,13 @@ export async function handleFoodEstimate(request: Request, deps: Deps): Promise<
     const store = deps.store();
     const limit = await checkFoodLimits(
       store,
-      { subject: auth.subject, kind: meal.kind, subscriptionId: gate.subscriber?.id ?? null },
+      { subject: auth.subject, kind: meal.kind, subscriptionId: gate.subscriber?.id ?? null, requestId: meal.requestId },
       deps.config,
       deps.now(),
     );
     if (!limit.ok) return reject("rate_limited", limit.scope, { retryAfter: limit.retryAfter, scope: limit.scope });
     if (limit.globalAlert) fields.alert = "global_daily_limit";
+    fields.retry = limit.retry;
 
     // Best-effort, as for the coach: `refunded` is logged once it's done.
     const refund = async () => {

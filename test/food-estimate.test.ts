@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { replyClientData } from "../src/attest/assertion.js";
@@ -10,7 +11,13 @@ import { FOOD_MAX_BODY_BYTES, PHOTO_MAX_BYTES } from "../src/food/request.js";
 import { handleChallenge, handleRegister } from "../src/handlers/attest.js";
 import { FOOD_DEADLINE_MS, handleFoodEstimate } from "../src/handlers/food.js";
 import { handleReply } from "../src/handlers/reply.js";
-import { checkFoodLimits } from "../src/rate-limit.js";
+import {
+  checkFoodLimits,
+  FOOD_FREE_RETRIES_DAILY,
+  FOOD_FREE_RETRIES_PER_REQUEST_ID,
+  FOOD_REQUEST_ID_GRACE_SECONDS,
+  refundCounts,
+} from "../src/rate-limit.js";
 import { MemoryStore } from "../src/store/memory.js";
 import { MAX_KEYS_PER_SUBSCRIPTION, SUBSCRIPTION_KEY_IDLE_MS } from "../src/subscription/subscription.js";
 import { createAppStoreFixture, type AppStoreFixture } from "./helpers/app-store-fixtures.js";
@@ -45,8 +52,11 @@ const DAY = "2026-11-02";
 
 const proof = async () => ({ store: "app_store" as const, signedTransaction: await store.transaction() });
 const photo = (size = 64) => jpegBytes(size).toString("base64");
-const described = (fields: Record<string, unknown> = {}) => JSON.stringify({ text: "two scrambled eggs and a slice of toast", locale: "en-US", ...fields });
-const photographed = (fields: Record<string, unknown> = {}) => JSON.stringify({ photo: photo(), locale: "en-US", ...fields });
+/** A described meal's body: a fresh `requestId` each time unless one is given, as a new meal in the app. */
+const described = (fields: Record<string, unknown> = {}) =>
+  JSON.stringify({ text: "two scrambled eggs and a slice of toast", locale: "en-US", requestId: randomUUID(), ...fields });
+const photographed = (fields: Record<string, unknown> = {}) =>
+  JSON.stringify({ photo: photo(), locale: "en-US", requestId: randomUUID(), ...fields });
 
 const getChallenge = async (deps: TestDeps) =>
   ((await (await handleChallenge(new Request("https://proxy.test/api/attest/challenge"), deps)).json()) as { challenge: string })
@@ -159,7 +169,7 @@ describe("an estimate from the genuine app with a subscription", () => {
 
   test("a 2 MB photo, signed over the whole body, goes through", async () => {
     const deps = await registeredDeps();
-    const body = JSON.stringify({ photo: photo(PHOTO_MAX_BYTES), locale: "en-US", subscription: await proof() });
+    const body = JSON.stringify({ photo: photo(PHOTO_MAX_BYTES), locale: "en-US", requestId: randomUUID(), subscription: await proof() });
     const response = await handleFoodEstimate(await signed(deps, body, 1), deps);
     expect(response.status).toBe(200);
     expect(deps.logs.at(-1)).toMatchObject({ kind: "photo" });
@@ -280,11 +290,183 @@ describe("limits: 5 photos and 15 described a day, per subscription", () => {
   test("estimates count towards the global daily count: an alert for subscribers, a refusal without one", async () => {
     const config = testConfig({ COACH_GLOBAL_DAILY_LIMIT: "1" });
     const memory = new MemoryStore(() => TEST_NOW.getTime());
-    const subscriber = { subject: "key-a", kind: "described" as const, subscriptionId: SUB };
-    expect(await checkFoodLimits(memory, subscriber, config, TEST_NOW)).toMatchObject({ ok: true, globalAlert: false });
-    expect(await checkFoodLimits(memory, subscriber, config, TEST_NOW)).toMatchObject({ ok: true, globalAlert: true });
-    const bypassed = { subject: "dev-bypass", kind: "described" as const, subscriptionId: null };
+    const subscriber = () => ({ subject: "key-a", kind: "described" as const, subscriptionId: SUB, requestId: randomUUID() });
+    expect(await checkFoodLimits(memory, subscriber(), config, TEST_NOW)).toMatchObject({ ok: true, globalAlert: false });
+    expect(await checkFoodLimits(memory, subscriber(), config, TEST_NOW)).toMatchObject({ ok: true, globalAlert: true });
+    const bypassed = { subject: "dev-bypass", kind: "described" as const, subscriptionId: null, requestId: randomUUID() };
     expect(await checkFoodLimits(memory, bypassed, config, TEST_NOW)).toEqual({ ok: false, scope: "global", retryAfter: 12 * 3600 });
+  });
+});
+
+describe("a retry with the same requestId isn't counted twice", () => {
+  /** What the food estimates logged for their requestId (or their error code), in order. */
+  const retries = (deps: TestDeps) =>
+    deps.logs.filter((entry) => entry.route === "food.estimate").map((entry) => entry.retry ?? entry.code);
+
+  /** Sends each body from `device`, signed in turn after `from` earlier assertions, and returns the statuses. */
+  const send = async (deps: TestDeps, bodies: string[], from = 0) => {
+    const statuses: number[] = [];
+    for (const [i, body] of bodies.entries()) statuses.push((await handleFoodEstimate(await signed(deps, body, from + i + 1), deps)).status);
+    return statuses;
+  };
+
+  test("the same id twice: both answered, counted once, the retry logged as free", async () => {
+    const deps = await registeredDeps();
+    const body = described({ requestId: randomUUID(), subscription: await proof() });
+    expect(await send(deps, [body, body])).toEqual([200, 200]);
+    expect(deps.foodFake.calls).toHaveLength(2);
+    expect(await count(deps, `food-described:${DAY}:${SUB}`)).toBe(1);
+    expect(await count(deps, `food-retry-described:${DAY}:${SUB}`)).toBe(1);
+    // Still a real call to Anthropic: the global count goes up both times.
+    expect(await count(deps, `global:${DAY}`)).toBe(2);
+    expect(retries(deps)).toEqual(["new", "free"]);
+  });
+
+  test("a retry when the day's limit is now used up is still answered: it was already paid for", async () => {
+    const deps = await registeredDeps();
+    const sent = await proof();
+    const first = photographed({ requestId: randomUUID(), subscription: sent });
+    const others = Array.from({ length: 4 }, () => photographed({ subscription: sent }));
+    expect(await send(deps, [first, ...others])).toEqual([200, 200, 200, 200, 200]);
+    expect(await count(deps, `food-photo:${DAY}:${SUB}`)).toBe(5);
+    // A new photo is refused; the first one again isn't.
+    expect(await send(deps, [photographed({ subscription: sent }), first], 5)).toEqual([429, 200]);
+    expect(await count(deps, `food-photo:${DAY}:${SUB}`)).toBe(5);
+  });
+
+  test("the id is upper or lower case alike", async () => {
+    const deps = await registeredDeps();
+    const sent = await proof();
+    const id = randomUUID();
+    await send(deps, [described({ requestId: id, subscription: sent }), described({ requestId: id.toUpperCase(), subscription: sent })]);
+    expect(await count(deps, `food-described:${DAY}:${SUB}`)).toBe(1);
+  });
+
+  test(`one id: ${FOOD_FREE_RETRIES_PER_REQUEST_ID} free retries, then each counts, and is refused once the limit is used up`, async () => {
+    const deps = await registeredDeps({ env: { FOOD_DESCRIBED_DAILY_LIMIT: "2" } });
+    const body = described({ requestId: randomUUID(), subscription: await proof() });
+    // 1 counted, 2 free, the 4th counted (2 of 2), the 5th refused.
+    expect(await send(deps, Array.from({ length: 5 }, () => body))).toEqual([200, 200, 200, 200, 429]);
+    expect(await count(deps, `food-described:${DAY}:${SUB}`)).toBe(2);
+    expect(retries(deps)).toEqual(["new", "free", "free", "counted", "rate_limited"]);
+  });
+
+  test(`many ids: ${FOOD_FREE_RETRIES_DAILY} free retries a day per kind, then retries count, so reuse can't stretch the limit further`, async () => {
+    const deps = await registeredDeps();
+    const sent = await proof();
+    const meals = Array.from({ length: 3 }, () => described({ subscription: sent }));
+    expect(await send(deps, [...meals, ...meals])).toEqual([200, 200, 200, 200, 200, 200]);
+    expect(retries(deps)).toEqual(["new", "new", "new", "free", "free", "counted"]);
+    expect(await count(deps, `food-described:${DAY}:${SUB}`)).toBe(4);
+    // Photos have their own free retries.
+    const photoMeal = photographed({ subscription: sent });
+    expect(await send(deps, [photoMeal, photoMeal], 6)).toEqual([200, 200]);
+    expect(deps.logs.at(-1)?.retry).toBe("free");
+  });
+
+  test("per subscription, not per device: a retry from a second device on it is free too", async () => {
+    const deps = await registeredDeps({ both: true });
+    const body = described({ requestId: randomUUID(), subscription: await proof() });
+    expect((await handleFoodEstimate(await signed(deps, body, 1), deps)).status).toBe(200);
+    expect((await handleFoodEstimate(await signed(deps, body, 1, { fixture: secondDevice }), deps)).status).toBe(200);
+    expect(await count(deps, `food-described:${DAY}:${SUB}`)).toBe(1);
+  });
+
+  test("a photo's id doesn't give a described estimate a free retry", async () => {
+    const deps = await registeredDeps();
+    const sent = await proof();
+    const id = randomUUID();
+    await send(deps, [photographed({ requestId: id, subscription: sent }), described({ requestId: id, subscription: sent })]);
+    expect(retries(deps)).toEqual(["new", "new"]);
+  });
+
+  test("a failed first attempt leaves nothing counted, so its retry counts as the first", async () => {
+    const deps = await registeredDeps({ food: new FakeFoodModel({ fail: httpError(529, "overloaded_error") }) });
+    const body = described({ requestId: randomUUID(), subscription: await proof() });
+    expect(await send(deps, [body])).toEqual([503]);
+    expect(await count(deps, `food-described:${DAY}:${SUB}`)).toBe(0);
+    deps.foodFake.script = { estimate: sampleEstimate() };
+    expect(await send(deps, [body, body], 1)).toEqual([200, 200]);
+    expect(await count(deps, `food-described:${DAY}:${SUB}`)).toBe(1);
+    expect(retries(deps)).toEqual(["new", "new", "free"]);
+  });
+
+  test("a refused first attempt (over the limit) isn't marked as counted either", async () => {
+    const deps = await registeredDeps({ env: { FOOD_DESCRIBED_DAILY_LIMIT: "1" } });
+    const sent = await proof();
+    const body = described({ requestId: randomUUID(), subscription: sent });
+    // Uses the one, then the new meal is refused, and stays refused on retry.
+    expect(await send(deps, [described({ subscription: sent }), body, body])).toEqual([200, 429, 429]);
+    expect(retries(deps)).toEqual(["new", "rate_limited", "rate_limited"]);
+  });
+
+  test("a failed free retry gives back the free retry, and the id stays counted", async () => {
+    const deps = await registeredDeps();
+    const body = described({ requestId: randomUUID(), subscription: await proof() });
+    expect(await send(deps, [body])).toEqual([200]);
+    deps.foodFake.script = { text: "", stopReason: "refusal" };
+    expect(await send(deps, [body], 1)).toEqual([422]);
+    expect(await count(deps, `food-retry-described:${DAY}:${SUB}`)).toBe(0);
+    deps.foodFake.script = { estimate: sampleEstimate() };
+    expect(await send(deps, [body], 2)).toEqual([200]);
+    expect(deps.logs.at(-1)?.retry).toBe("free");
+    expect(await count(deps, `food-described:${DAY}:${SUB}`)).toBe(1);
+  });
+
+  test.each([
+    ["missing", undefined],
+    ["not a UUID", "pending-1"],
+    ["not a string", 7],
+  ])("an id that's %s: 400 bad_request, nothing counted or sent", async (_name, requestId) => {
+    const deps = await registeredDeps();
+    const fields = JSON.parse(described({ subscription: await proof() })) as Record<string, unknown>;
+    if (requestId === undefined) delete fields.requestId;
+    else fields.requestId = requestId;
+    const response = await handleFoodEstimate(await signed(deps, JSON.stringify(fields), 1), deps);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: { code: "bad_request" } });
+    expect(deps.foodFake.calls).toHaveLength(0);
+    expect(await count(deps, `food-described:${DAY}:${SUB}`)).toBe(0);
+  });
+});
+
+describe("checkFoodLimits and the requestId's counter", () => {
+  const config = testConfig();
+  const request = (requestId: string) => ({ subject: "key-a", kind: "described" as const, subscriptionId: SUB, requestId });
+
+  test(`remembered until ${FOOD_REQUEST_ID_GRACE_SECONDS / 3600} h after the UTC day ends, never longer however often it's reused`, async () => {
+    const clock = { now: new Date("2026-11-02T23:50:00Z") };
+    const memory = new MemoryStore(() => clock.now.getTime());
+    const id = randomUUID();
+    expect(await checkFoodLimits(memory, request(id), config, clock.now)).toMatchObject({ ok: true, retry: "new" });
+    // Just after midnight it's still free (from the new day's free retries).
+    clock.now = new Date("2026-11-03T00:30:00Z");
+    expect(await checkFoodLimits(memory, request(id), config, clock.now)).toMatchObject({ ok: true, retry: "free" });
+    // The reuse didn't move the expiry: an hour after midnight it's gone.
+    clock.now = new Date("2026-11-03T01:00:00Z");
+    expect(await checkFoodLimits(memory, request(id), config, clock.now)).toMatchObject({ ok: true, retry: "new" });
+  });
+
+  test("the counted keys include the id's, so a refund unmarks it", async () => {
+    const memory = new MemoryStore(() => TEST_NOW.getTime());
+    const id = randomUUID();
+    const first = await checkFoodLimits(memory, request(id), config, TEST_NOW);
+    if (!first.ok) throw new Error("expected ok");
+    expect(first.counted).toContain(`food-id:described:${SUB}:${id}`);
+    await refundCounts(memory, first.counted);
+    expect(await checkFoodLimits(memory, request(id), config, TEST_NOW)).toMatchObject({ ok: true, retry: "new" });
+  });
+
+  test("a retry while the first attempt is still running is free; if the first then fails, the id isn't left counted twice", async () => {
+    const memory = new MemoryStore(() => TEST_NOW.getTime());
+    const id = randomUUID();
+    const first = await checkFoodLimits(memory, request(id), config, TEST_NOW);
+    const retry = await checkFoodLimits(memory, request(id), config, TEST_NOW);
+    expect(retry).toMatchObject({ ok: true, retry: "free" });
+    if (!first.ok) throw new Error("expected ok");
+    await refundCounts(memory, first.counted);
+    const own = await memory.incrementDaily(`food-described:${DAY}:${SUB}`, 0);
+    expect(own - 1).toBe(0);
   });
 });
 
@@ -436,11 +618,12 @@ describe("logs are metadata only", () => {
     const sent = await proof();
     const secretText = "SECRET-MEAL-TEXT-77";
     const secretPhoto = Buffer.concat([jpegBytes(16), Buffer.from("SECRET-PHOTO-BYTES-00")]).toString("base64");
-    const body = JSON.stringify({ photo: secretPhoto, text: secretText, locale: "en-US", subscription: sent });
+    const requestId = randomUUID();
+    const body = JSON.stringify({ photo: secretPhoto, text: secretText, locale: "en-US", requestId, subscription: sent });
     await handleFoodEstimate(await signed(deps, body, 1), deps);
     const entry = deps.logs.at(-1)!;
     const line = JSON.stringify(entry);
-    for (const leaked of [secretText, secretPhoto, "Scrambled eggs", "2 large", FOOD_THINKING_TEXT, device.keyId, sent.signedTransaction, "2000000999000001"]) {
+    for (const leaked of [requestId, secretText, secretPhoto, "Scrambled eggs", "2 large", FOOD_THINKING_TEXT, device.keyId, sent.signedTransaction, "2000000999000001"]) {
       expect(line).not.toContain(leaked);
     }
     expect(entry).toMatchObject({

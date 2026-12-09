@@ -57,3 +57,30 @@ describe("UpstashStore.getKey", () => {
     expect(await store().getKey("a2V5")).toEqual({ publicKey: "12345", counter: 0 });
   });
 });
+
+describe("UpstashStore.incrementKeepingExpiry", () => {
+  test("one EVAL on the daily counter's key: INCR, and EXPIREAT only when it has no expiry", async () => {
+    // EVAL goes through Upstash's auto-pipeline: a list of commands in, a list of {result} out.
+    const sent: unknown[][] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: unknown, init?: RequestInit) => {
+        const body = JSON.parse(init?.body as string) as unknown[];
+        const commands = (Array.isArray(body[0]) ? body : [body]) as unknown[][];
+        sent.push(...commands);
+        const results = commands.map(() => ({ result: 2 }));
+        return Promise.resolve(new Response(JSON.stringify(Array.isArray(body[0]) ? results : results[0]), { status: 200 }));
+      }),
+    );
+
+    expect(await store().incrementKeepingExpiry("food-id:described:sub:abc", 1_800_000_000)).toBe(2);
+    expect(sent).toHaveLength(1);
+    const [command] = sent as [unknown[]];
+    expect(String(command[0]).toLowerCase()).toBe("eval");
+    expect(command.slice(2)).toEqual([1, "coach:count:food-id:described:sub:abc", "1800000000"]);
+    const script = String(command[1]);
+    expect(script).toContain("redis.call('INCR', KEYS[1])");
+    expect(script).toContain("redis.call('TTL', KEYS[1]) == -1");
+    expect(script).toContain("redis.call('EXPIREAT', KEYS[1], ARGV[1])");
+  });
+});

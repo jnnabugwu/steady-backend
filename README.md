@@ -18,8 +18,9 @@ description or a photo (`POST /api/food/estimate`).
 
 It's **stateless**: every request carries the whole conversation (or the whole meal), and
 nothing about a conversation or a meal is stored. Redis holds only one-time challenges, each
-attested key's public key and counter, daily request counts, and which attested keys have
-used each subscription.
+attested key's public key and counter, daily request counts, a count per food estimate's
+`requestId` (a random id the app makes, never anything from the meal), and which attested
+keys have used each subscription.
 
 Design and tasks: [jnnabugwu/steady#149](https://github.com/jnnabugwu/steady/issues/149)
 (tracking: [#155](https://github.com/jnnabugwu/steady/issues/155)). The app side:
@@ -264,6 +265,7 @@ JSON, UTF-8, at most **3 MB** (3,145,728 bytes). No other fields are allowed.
   "text": "two scrambled eggs and a slice of toast",  // optional with a photo; required without one
   "photo": "<base64 JPEG>",                          // optional
   "locale": "en-US",                                 // required
+  "requestId": "3f2b8c1e-7d4a-4c9b-9e21-5a6f0d8b7c43", // required: the same on every retry
   "subscription": {                                  // required, except with the dev bypass
     "store": "app_store",
     "signedTransaction": "<Transaction.jwsRepresentation>"
@@ -276,6 +278,7 @@ JSON, UTF-8, at most **3 MB** (3,145,728 bytes). No other fields are allowed.
 | `text` | At most **1,000** characters, counted as Unicode code points (Dart runes), with or without a photo. Trimmed. Without a photo it can't be blank. |
 | `photo` | **Standard base64 with padding** (no `data:` prefix, no line breaks) of a **JPEG** (it must start `FF D8 FF`), at most **2 MB** (2,097,152 bytes) decoded. The phone shrinks and re-encodes it first (steady#230). |
 | `locale` | A BCP 47 tag: a 2–3 letter language and up to three subtags (`en`, `en-US`, `zh-Hant-TW`), at most 35 characters. Dart's `en_US` form is accepted. It's sent to the model, after the instructions, so amounts come back in the units people there use. |
+| `requestId` | A **UUID** (`8-4-4-4-12` hex, an RFC 9562 version and variant; either case), made once per meal and sent **unchanged on every retry of it**, after a relaunch too (the app uses its pending estimate's id). A retry with the same id isn't counted again: see [Retries](#retries-the-requestid) below. Never logged. |
 | `subscription` | As for the coach ([Subscription check](#subscription-check)). Inside the body, so the assertion covers it. |
 
 A request **with a photo** is a **photo estimate**; one **without** is a **described**
@@ -325,7 +328,7 @@ The body is `{"error": {"code": "<code>"}}`, plus `"retryAfter"` and `"scope"` f
 | `not_subscribed` | `402` | No subscription that counts: none sent, or expired, revoked, another product or app, or not signed by Apple. **Always required here**, whatever `COACH_REQUIRE_SUBSCRIPTION` says. | Show the paywall. |
 | `device_limit` | `403` | The subscription is in use on 5 other devices in the last 30 days (the same cap as the coach's). | Say so. |
 | `attestation_failed` | `401` | As for the coach. | Re-attest once, then retry once. |
-| `bad_request` | `400` | Body malformed or over a limit: no text and no photo, text over 1,000 characters, a photo that isn't padded base64, isn't a JPEG or is over 2 MB, a bad locale, an unknown field. | A bug: don't retry. |
+| `bad_request` | `400` | Body malformed or over a limit: no text and no photo, text over 1,000 characters, a photo that isn't padded base64, isn't a JPEG or is over 2 MB, a bad locale, a missing or malformed `requestId`, an unknown field. | A bug: don't retry. |
 | `refusal` | `422` | The model declined to answer. | "Couldn't estimate that one." Offer to describe it instead, or add it by hand. |
 | `upstream_unavailable` | `503` | Anthropic is overloaded, rate limiting, erroring or unreachable, or the estimate ran past the 50 s deadline. | "Try again shortly." The app's background retry fits here. |
 | `server_error` | `500` | Anything else: the model's reply didn't fit the schema or was cut off, a store outage, a misconfiguration. | "Try again." |
@@ -336,6 +339,43 @@ included. Every error after the limit check (`refusal`, `upstream_unavailable`,
 `server_error`) gives the count back. Unlike the coach, a refusal doesn't count, since no
 estimate came back.
 
+#### Retries: the `requestId`
+
+The proxy can finish an estimate, and count it, without the answer reaching the phone (a
+dropped connection, or the app's 60 s timeout firing near the proxy's 50 s deadline), and the
+app then sends the same meal again. The `requestId` keeps that from counting twice:
+
+- **The first attempt with an id counts** as above. If it fails (any error after the limit
+  check, or `rate_limited`), the id's count is given back with the others, so the id isn't
+  left marked as counted and its retry counts as the first.
+- **While an earlier attempt with the same id stands** (answered, or still running), the next
+  **2** attempts with it are answered **without counting** against the day's photo or
+  described limit, **even when that limit is now used up**: the meal was already paid for.
+  They're "free retries". A failed free retry gives its free retry back.
+- **The bound on reuse:** free retries are capped at **2 per subscription per kind (photo,
+  described) per UTC day**, whatever ids they carry. Past either cap, a retry counts as a new
+  estimate (and is refused with `rate_limited` once the limit is used up). So reusing ids for
+  different meals gets at most 2 photo and 2 described estimates a day past the limits (7 and
+  17), never more.
+- Free retries still count towards `COACH_GLOBAL_DAILY_LIMIT` (each is a real call to
+  Anthropic).
+- Counted per subscription, as the limits are: a retry from another of the person's devices
+  is free too. A photo's id never makes a described estimate free, or the other way round.
+- An id is remembered from its first use until **1 hour after that UTC day ends**, so a retry
+  just after midnight is still free (from the new day's free retries). Reusing it never moves
+  that expiry.
+
+What's stored: one counter per id (`food-id:<kind>:<subscription>:<requestId>`, how many
+attempts with it stand) and one per day (`food-retry-<kind>:<day>:<subscription>`). The id is
+random, made by the app: nothing from the meal, and nothing that could stand in for it, is
+kept. The log says what happened (`retry`: `new`, `free` or `counted`), never the id.
+
+Why a fixed number of free retries rather than tying the id to the meal: that would need a
+keyed hash (HMAC) of the meal, and the proxy has no server secret of its own to key it with
+(the Anthropic key and the Redis token are credentials for other services, and the Redis
+token sits next to the hashes). A plain hash of a short text is reversible by guessing. The
+fixed cap keeps nothing derived from the meal at all.
+
 #### Example
 
 ```text
@@ -345,7 +385,7 @@ x-steady-attest-assertion: omlzaWduYXR1cmVY...
 x-steady-attest-challenge: q9Xm3...
 content-type: application/json
 
-{"text":"a bagel with cream cheese","locale":"en-US","subscription":{"store":"app_store","signedTransaction":"eyJ..."}}
+{"text":"a bagel with cream cheese","locale":"en-US","requestId":"3f2b8c1e-7d4a-4c9b-9e21-5a6f0d8b7c43","subscription":{"store":"app_store","signedTransaction":"eyJ..."}}
 ```
 
 ```text
@@ -610,6 +650,9 @@ subscription per UTC day, counted apart from each other and from the coach:
   only, as above). With the food limits, set it well above subscribers × 35.
 - An estimate counts only when it comes back. A refusal, an unusable reply or an Anthropic
   failure gives the count back.
+- A retry with the same `requestId` isn't counted again: up to 2 per id, and 2 per
+  subscription per kind per day, even past the limit
+  ([Retries](#retries-the-requestid)).
 
 **Without a verified subscription** (shadow mode, before steady#182; and the dev bypass), as
 before:
@@ -657,11 +700,12 @@ didn't count: `expired`, `revoked`, `product`, `app`, `environment`, `signature`
 expired or in billing retry), the recheck when it ran (`recheck`: `entitled`,
 `not_entitled`, `unknown`, `not_configured`, `in_flight` when another request was already
 asking Apple, `cache_error` when Redis failed), a 12-hex-char hash of the subscription id (`sub`) and its environment
-(`subEnv`), `alert` (`global_daily_limit`), and `refunded` for a failed reply: `true` when its counts were
+(`subEnv`), `alert` (`global_daily_limit`), for an estimate what its `requestId` was (`retry`:
+`new`, `free` for a retry not counted again, `counted` for one past the free retries), and `refunded` for a failed reply: `true` when its counts were
 given back, `false` when giving them back failed.
 
 **Never logged:** request or response bodies, the week context, turns, reply text, a
-meal's text or photo, an estimate's items, the raw key id, attestation or assertion bytes, challenges, the bypass token, signed transactions
+meal's text or photo, an estimate's items, its `requestId`, the raw key id, attestation or assertion bytes, challenges, the bypass token, signed transactions
 or transaction ids, or upstream error messages (they can quote a request). `test/reply.test.ts` and
 `test/food-estimate.test.ts` check a request's secrets don't appear in its log line.
 
