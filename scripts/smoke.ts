@@ -3,7 +3,10 @@
  * instead of App Attest. Makes real Anthropic calls (a few cents): never run
  * in CI.
  *
- *   npm run smoke -- <base-url> [chat|weekly|summary]
+ *   npm run smoke -- <base-url> [chat|weekly|summary|food]
+ *
+ * `food` posts a described meal to `/api/food/estimate` and prints the JSON
+ * (the bypass skips the subscription; it counts against `dev-bypass`).
  *
  *   # local, after `vercel env pull .env.local` and `vercel dev`
  *   node --env-file=.env.local --import tsx scripts/smoke.ts http://localhost:3000
@@ -23,7 +26,7 @@
 const [baseUrl, kind = "chat"] = process.argv.slice(2);
 const token = process.env.COACH_DEV_BYPASS_TOKEN;
 if (baseUrl === undefined || token === undefined || token === "") {
-  console.error("usage: COACH_DEV_BYPASS_TOKEN=... npm run smoke -- <base-url> [chat|weekly|summary]");
+  console.error("usage: COACH_DEV_BYPASS_TOKEN=... npm run smoke -- <base-url> [chat|weekly|summary|food]");
   process.exit(2);
 }
 
@@ -53,7 +56,8 @@ const bodies: Record<string, unknown> = {
     ],
   },
 };
-const body = bodies[kind];
+const food = { text: "two scrambled eggs, a slice of sourdough toast with butter and a latte", locale: "en-US" };
+const body = kind === "food" ? food : bodies[kind];
 if (body === undefined) {
   console.error(`unknown kind ${kind}`);
   process.exit(2);
@@ -70,6 +74,12 @@ const challenge = await fetch(`${base}/api/attest/challenge`, { headers });
 console.log(`GET /api/attest/challenge -> ${challenge.status} ${await challenge.text()}`);
 
 const started = Date.now();
+if (kind === "food") {
+  const estimate = await fetch(`${base}/api/food/estimate`, { method: "POST", headers, body: JSON.stringify(body) });
+  console.log(`POST /api/food/estimate -> ${estimate.status} in ${Date.now() - started} ms`);
+  console.log(JSON.stringify(await estimate.json(), null, 2));
+  process.exit(estimate.ok ? 0 : 1);
+}
 let firstSnapshot: number | undefined;
 const response = await fetch(`${base}/api/coach/reply`, { method: "POST", headers, body: JSON.stringify(body) });
 console.log(`POST /api/coach/reply (${kind}) -> ${response.status} ${response.headers.get("content-type") ?? ""}`);

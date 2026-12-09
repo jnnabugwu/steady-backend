@@ -24,8 +24,11 @@ import type { ProxyStore } from "./store/store.js";
  * Every count is given back if the reply then fails (`refundCounts`).
  */
 
-/** Which limit was hit. Sent to the app with `rate_limited`. */
-export type LimitScope = "chat" | "weekly" | "device" | "global";
+/**
+ * Which limit was hit. Sent to the app with `rate_limited`. `photo` and
+ * `described` are the food estimate's (`checkFoodLimits`).
+ */
+export type LimitScope = "chat" | "weekly" | "device" | "global" | "photo" | "described";
 
 export type LimitResult =
   | {
@@ -64,44 +67,96 @@ export interface LimitRequest {
   subscriptionId: string | null;
 }
 
-export async function checkLimits(store: ProxyStore, request: LimitRequest, config: Config, now: Date): Promise<LimitResult> {
+/** One request's own allowance: a counter, its limit, when it resets, and the scope reported. */
+interface Allowance {
+  key: string;
+  limit: number;
+  /** Unix seconds. */
+  resetAt: number;
+  scope: LimitScope;
+}
+
+/**
+ * Counts one request against its own allowance, then the global daily count.
+ * The own allowance first, so a request over it doesn't use up the global
+ * one. Past the global limit, `refuseGlobal` refuses (and gives both counts
+ * back); otherwise it's only an alert.
+ */
+async function take(
+  store: ProxyStore,
+  own: Allowance,
+  config: Config,
+  now: Date,
+  refuseGlobal: boolean,
+): Promise<LimitResult> {
   const { day, resetAt: dayReset } = utcDay(now);
   const globalKey = `global:${day}`;
+  const used = await store.incrementDaily(own.key, own.resetAt);
+  if (used > own.limit) {
+    // Over the limit: this one isn't served, so it doesn't stay counted.
+    await store.decrementDaily(own.key);
+    return { ok: false, scope: own.scope, retryAfter: secondsUntil(own.resetAt, now) };
+  }
+  const global = await store.incrementDaily(globalKey, dayReset);
+  if (global > config.globalDailyLimit && refuseGlobal) {
+    await Promise.all([store.decrementDaily(own.key), store.decrementDaily(globalKey)]);
+    return { ok: false, scope: "global", retryAfter: secondsUntil(dayReset, now) };
+  }
+  return { ok: true, counted: [own.key, globalKey], globalAlert: global > config.globalDailyLimit };
+}
+
+export async function checkLimits(store: ProxyStore, request: LimitRequest, config: Config, now: Date): Promise<LimitResult> {
+  const { day, resetAt: dayReset } = utcDay(now);
 
   if (request.subscriptionId !== null) {
     const id = request.subscriptionId;
-    const own =
+    const own: Allowance =
       request.kind === "chat"
-        ? { key: `sub-chat:${day}:${id}`, limit: config.chatDailyLimit, resetAt: dayReset, scope: "chat" as const }
+        ? { key: `sub-chat:${day}:${id}`, limit: config.chatDailyLimit, resetAt: dayReset, scope: "chat" }
         : (() => {
             const { week, resetAt } = utcWeek(now);
             return { key: `sub-weekly:${week}:${id}`, limit: config.weeklySessionLimit, resetAt, scope: "weekly" as const };
           })();
-    const used = await store.incrementDaily(own.key, own.resetAt);
-    if (used > own.limit) {
-      // Over the limit: this one isn't served, so it doesn't stay counted.
-      await store.decrementDaily(own.key);
-      return { ok: false, scope: own.scope, retryAfter: secondsUntil(own.resetAt, now) };
-    }
-    const global = await store.incrementDaily(globalKey, dayReset);
-    return { ok: true, counted: [own.key, globalKey], globalAlert: global > config.globalDailyLimit };
+    return take(store, own, config, now, false);
   }
 
-  const retryAfter = secondsUntil(dayReset, now);
-  // The device first: a device over its own limit doesn't use up the
-  // global allowance.
-  const deviceKey = `device:${day}:${request.subject}`;
-  const device = await store.incrementDaily(deviceKey, dayReset);
-  if (device > config.dailyLimit) {
-    await store.decrementDaily(deviceKey);
-    return { ok: false, scope: "device", retryAfter };
-  }
-  const global = await store.incrementDaily(globalKey, dayReset);
-  if (global > config.globalDailyLimit) {
-    await Promise.all([store.decrementDaily(deviceKey), store.decrementDaily(globalKey)]);
-    return { ok: false, scope: "global", retryAfter };
-  }
-  return { ok: true, counted: [deviceKey, globalKey], globalAlert: false };
+  const device: Allowance = { key: `device:${day}:${request.subject}`, limit: config.dailyLimit, resetAt: dayReset, scope: "device" };
+  return take(store, device, config, now, true);
+}
+
+/** A food estimate: from a photo (with or without text), or described in words only. */
+export type FoodKind = "photo" | "described";
+
+export interface FoodLimitRequest {
+  /** The attested key's hash, or `dev-bypass`. */
+  subject: string;
+  kind: FoodKind;
+  /** The verified subscription's id, or `null` (the dev bypass only: food always needs a subscription otherwise). */
+  subscriptionId: string | null;
+}
+
+/**
+ * The food estimate's limits (steady-backend#12): per subscription per UTC
+ * day, `FOOD_PHOTO_DAILY_LIMIT` (5) photo estimates and
+ * `FOOD_DESCRIBED_DAILY_LIMIT` (15) described ones, counted apart from each
+ * other and from the coach's. Scope `photo` or `described`.
+ *
+ * Every estimate also counts towards the coach's global daily count, the
+ * one backstop on what the proxy spends at Anthropic. As for the coach, past
+ * it a subscriber only raises an alert; the dev bypass (no subscription) is
+ * refused (`global`), and its own allowance is counted per attested subject.
+ */
+export async function checkFoodLimits(
+  store: ProxyStore,
+  request: FoodLimitRequest,
+  config: Config,
+  now: Date,
+): Promise<LimitResult> {
+  const { day, resetAt } = utcDay(now);
+  const owner = request.subscriptionId ?? `key:${request.subject}`;
+  const limit = request.kind === "photo" ? config.foodPhotoDailyLimit : config.foodDescribedDailyLimit;
+  const own: Allowance = { key: `food-${request.kind}:${day}:${owner}`, limit, resetAt, scope: request.kind };
+  return take(store, own, config, now, request.subscriptionId === null);
 }
 
 /** Gives back a failed reply's counts. */

@@ -28,6 +28,10 @@ export interface Config {
   chatDailyLimit: number;
   /** Weekly-session and summary replies per subscription per UTC week (`COACH_WEEKLY_SESSION_LIMIT`). */
   weeklySessionLimit: number;
+  /** Photo food estimates per subscription per UTC day (`FOOD_PHOTO_DAILY_LIMIT`). */
+  foodPhotoDailyLimit: number;
+  /** Described (typed or spoken) food estimates per subscription per UTC day (`FOOD_DESCRIBED_DAILY_LIMIT`). */
+  foodDescribedDailyLimit: number;
   /** `COACH_DEV_BYPASS_TOKEN`, if set. Honoured only outside production. */
   devBypassToken: string | undefined;
   /** Vercel's own `VERCEL_ENV`: `production`, `preview` or `development`. */
@@ -62,6 +66,10 @@ export const DEFAULT_GLOBAL_DAILY_LIMIT = 1000;
 export const DEFAULT_CHAT_DAILY_LIMIT = 15;
 /** About 40 a week, so the weekly check-in (a dozen or so replies, plus the summary) always fits. */
 export const DEFAULT_WEEKLY_SESSION_LIMIT = 40;
+/** Photo estimates a day (Jordan, 2026-12-08): photos cost more and are slower to check. */
+export const DEFAULT_FOOD_PHOTO_DAILY_LIMIT = 5;
+/** Described estimates a day (typed or spoken; the server sees text either way). */
+export const DEFAULT_FOOD_DESCRIBED_DAILY_LIMIT = 15;
 /** Steady's App Store id (apps.apple.com/app/id6826394186). */
 export const DEFAULT_APP_APPLE_ID = 6826394186;
 
@@ -123,6 +131,8 @@ export function readConfig(env: Env): Config {
     globalDailyLimit: positiveInt(env, "COACH_GLOBAL_DAILY_LIMIT", DEFAULT_GLOBAL_DAILY_LIMIT),
     chatDailyLimit: positiveInt(env, "COACH_CHAT_DAILY_LIMIT", DEFAULT_CHAT_DAILY_LIMIT),
     weeklySessionLimit: positiveInt(env, "COACH_WEEKLY_SESSION_LIMIT", DEFAULT_WEEKLY_SESSION_LIMIT),
+    foodPhotoDailyLimit: positiveInt(env, "FOOD_PHOTO_DAILY_LIMIT", DEFAULT_FOOD_PHOTO_DAILY_LIMIT),
+    foodDescribedDailyLimit: positiveInt(env, "FOOD_DESCRIBED_DAILY_LIMIT", DEFAULT_FOOD_DESCRIBED_DAILY_LIMIT),
     devBypassToken: nonEmpty(env.COACH_DEV_BYPASS_TOKEN),
     vercelEnv: nonEmpty(env.VERCEL_ENV),
     requireSubscription: env.COACH_REQUIRE_SUBSCRIPTION === "true",

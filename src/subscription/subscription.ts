@@ -112,14 +112,17 @@ export type SubscriptionGate =
  * - When `COACH_REQUIRE_SUBSCRIPTION` is off, nothing here refuses a request:
  *   it only verifies and logs (shadow mode), so the check can be watched on
  *   real traffic before it's switched on.
+ * - `options.required` overrides that setting. The food estimate passes
+ *   `true`: it's new, so there are no builds that don't send a subscription.
  */
 export async function checkSubscription(
   proof: SubscriptionProof | undefined,
   auth: Extract<AuthResult, { ok: true }>,
   deps: Deps,
   fields: Partial<LogEntry>,
+  options: { required?: boolean } = {},
 ): Promise<SubscriptionGate> {
-  const required = deps.config.requireSubscription;
+  const required = options.required ?? deps.config.requireSubscription;
   if (auth.via === "bypass") {
     fields.subscription = "bypass";
     return { allow: true, subscriber: null };

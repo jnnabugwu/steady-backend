@@ -1,6 +1,6 @@
 /**
  * The wire contract's shared pieces: error codes, their HTTP statuses, SSE
- * framing, and the JSON shape the attest endpoints use. README.md, "API
+ * framing, and the JSON shape the attest and food endpoints use. README.md, "API
  * contract", documents all of it for the app (steady#150, steady#151).
  */
 
@@ -65,8 +65,21 @@ const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache
 export const jsonResponse = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
 
-/** The attest endpoints' error shape: `{"error": {"code": ...}}`. */
-export const jsonError = (code: ErrorCode): Response => jsonResponse(HTTP_STATUS[code], { error: { code } });
+/**
+ * The JSON endpoints' error shape: `{"error": {"code": ...}}`. Like
+ * `sseError`, `rate_limited` carries `retryAfter` and `scope` (and a
+ * `retry-after` header). `status` overrides the code's usual one.
+ */
+export function jsonError(
+  code: ErrorCode,
+  limit?: { retryAfter: number; scope: string },
+  status: number = HTTP_STATUS[code],
+): Response {
+  const error = limit === undefined ? { code } : { code, retryAfter: limit.retryAfter, scope: limit.scope };
+  const response = jsonResponse(status, { error });
+  if (limit !== undefined) response.headers.set("retry-after", String(limit.retryAfter));
+  return response;
+}
 
 /**
  * The request body, or `null` if it's larger than `maxBytes` (checked against

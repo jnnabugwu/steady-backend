@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import Anthropic from "@anthropic-ai/sdk";
 import { APPLE_APP_ATTEST_ROOT_PEM } from "./attest/apple-root.js";
 import { ConfigError, readConfig, SUBSCRIPTION_PRODUCTS, type Config } from "./config.js";
 import { consoleLogger, type Logger } from "./log.js";
@@ -8,7 +9,8 @@ import { APPLE_ROOT_CA_G3_PEM } from "./subscription/apple-root.js";
 import { AppStoreVerifier } from "./subscription/app-store.js";
 import { AppStoreStatusSource } from "./subscription/app-store-status.js";
 import type { SubscriptionStatusSource, SubscriptionVerifier } from "./subscription/subscription.js";
-import { anthropicUpstream, type CoachUpstream } from "./upstream.js";
+import type { FoodModelClient } from "./food/estimate.js";
+import { UPSTREAM_CLIENT_OPTIONS, upstreamFrom, type CoachUpstream } from "./upstream.js";
 
 /**
  * Everything a handler needs from the outside world. Production builds it
@@ -20,6 +22,8 @@ export interface Deps {
   config: Config;
   store(): ProxyStore;
   upstream(): CoachUpstream;
+  /** The food estimate's (non-streamed) call. Production: the same Anthropic client as `upstream`. */
+  food(): FoodModelClient;
   /** Verifies subscription proofs. Production: against Apple Root CA - G3. */
   subscriptions(): SubscriptionVerifier;
   /** The store's status API for the daily recheck, or `null` without an In-App Purchase key. */
@@ -37,7 +41,14 @@ export function productionDeps(): Deps {
   if (cached !== undefined) return cached;
   const config = readConfig(process.env);
   let store: ProxyStore | undefined;
+  let client: Anthropic | undefined;
   let upstream: CoachUpstream | undefined;
+  const anthropic = (): Anthropic => {
+    if (client !== undefined) return client;
+    if (config.anthropicApiKey === undefined) throw new ConfigError("ANTHROPIC_API_KEY is not set");
+    client = new Anthropic({ apiKey: config.anthropicApiKey, ...UPSTREAM_CLIENT_OPTIONS });
+    return client;
+  };
   let subscriptions: SubscriptionVerifier | undefined;
   const statusKey = config.inAppPurchaseKey;
   const status = statusKey === undefined ? null : new AppStoreStatusSource(statusKey, config.bundleId);
@@ -52,11 +63,10 @@ export function productionDeps(): Deps {
       return store;
     },
     upstream() {
-      if (upstream !== undefined) return upstream;
-      if (config.anthropicApiKey === undefined) throw new ConfigError("ANTHROPIC_API_KEY is not set");
-      upstream = anthropicUpstream(config.anthropicApiKey);
+      upstream ??= upstreamFrom(anthropic());
       return upstream;
     },
+    food: anthropic,
     subscriptions() {
       subscriptions ??= appStoreVerifier(config, [APPLE_ROOT_CA_G3_PEM]);
       return subscriptions;

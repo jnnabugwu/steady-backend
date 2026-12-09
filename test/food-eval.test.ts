@@ -11,7 +11,7 @@ import {
   type FoodEstimate,
   type FoodEstimateResult,
 } from "../src/food/estimate.js";
-import { FOOD_ESTIMATE } from "../src/food/instructions.js";
+import { FOOD_ESTIMATE, foodLocaleNote } from "../src/food/instructions.js";
 
 // The food eval's free half: the cases load, the grading is right, and the
 // request is built as the endpoint will send it. Running the models costs
@@ -172,6 +172,13 @@ describe("the request", () => {
     expect(content.map((b) => b.type)).toEqual(["image", "text"]);
     expect(params.output_config?.effort).toBe("low");
     expect(params.output_config?.format?.type).toBe("json_schema");
+  });
+
+  test("the locale is its own system block, after the cached instructions", () => {
+    expect(buildFoodParams({ text: "a bagel", locale: "en-GB" }).system).toEqual([
+      { type: "text", text: FOOD_ESTIMATE, cache_control: { type: "ephemeral" } },
+      { type: "text", text: foodLocaleNote("en-GB") },
+    ]);
   });
 
   test("a photo alone gets the photo-only prompt; nothing at all is refused", () => {

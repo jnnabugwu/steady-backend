@@ -1,7 +1,8 @@
 # steady-backend
 
 The coach proxy for [Steady](https://github.com/jnnabugwu/steady): Vercel functions that
-stream Claude Opus 5.5 replies to the iPhone app.
+stream Claude Opus 5.5 replies to the iPhone app, and estimate what's in a meal from a
+description or a photo (`POST /api/food/estimate`).
 
 - Holds the Anthropic API key. The app never has it.
 - Verifies Apple App Attest on every request, so only the genuine Steady app on a real
@@ -12,12 +13,13 @@ stream Claude Opus 5.5 replies to the iPhone app.
   sends one. Refusing requests without one is a switch (`COACH_REQUIRE_SUBSCRIPTION`), off
   until every build sends it, and the Simulator's dev bypass skips the check.
 - Holds subscribers to the paywall's limits (15 chat replies a day, the weekly check-in on
-  its own allowance), with per-device limits otherwise, a global daily backstop and a kill
-  switch.
+  its own allowance, 5 photo and 15 described food estimates a day), with per-device limits
+  otherwise, a global daily backstop and a kill switch.
 
-It's **stateless**: every request carries the whole conversation, and nothing about a
-conversation is stored. Redis holds only one-time challenges, each attested key's public
-key and counter, daily request counts, and which attested keys have used each subscription.
+It's **stateless**: every request carries the whole conversation (or the whole meal), and
+nothing about a conversation or a meal is stored. Redis holds only one-time challenges, each
+attested key's public key and counter, daily request counts, and which attested keys have
+used each subscription.
 
 Design and tasks: [jnnabugwu/steady#149](https://github.com/jnnabugwu/steady/issues/149)
 (tracking: [#155](https://github.com/jnnabugwu/steady/issues/155)). The app side:
@@ -27,6 +29,7 @@ Design and tasks: [jnnabugwu/steady#149](https://github.com/jnnabugwu/steady/iss
 ## Contents
 
 - [API contract](#api-contract)
+  - [`POST /api/food/estimate`](#post-apifoodestimate)
 - [Server-owned instructions](#server-owned-instructions)
 - [Model settings](#model-settings)
 - [App Attest verification](#app-attest-verification)
@@ -40,7 +43,7 @@ Design and tasks: [jnnabugwu/steady#149](https://github.com/jnnabugwu/steady/iss
 
 ## API contract
 
-Three endpoints, all under one base URL (one per Vercel environment; the app takes it
+Four endpoints, all under one base URL (one per Vercel environment; the app takes it
 from build config). Every response has `cache-control: no-store`.
 
 ### Flow
@@ -51,16 +54,18 @@ once per install (and again after attestation_failed):
   DCAppAttestService.attestKey(keyId, clientDataHash = SHA-256(challenge))
   POST /api/attest/register {keyId, attestation, challenge}   -> 204
 
-every coach reply:
+every coach reply or food estimate:
   GET  /api/attest/challenge            -> {challenge}
   body = the JSON request body, as bytes
   DCAppAttestService.generateAssertion(keyId, clientDataHash = SHA-256(challenge ‖ body))
-  POST /api/coach/reply  (headers: key id, assertion, challenge; body)  -> SSE stream
+  POST /api/coach/reply     (headers: key id, assertion, challenge; body)  -> SSE stream
+  POST /api/food/estimate   (the same headers; body)                       -> JSON
 ```
 
 A challenge is usable **once**, for **300 seconds**. Every attempt that presents one uses
 it up, whether or not it passes, so fetch a fresh challenge for every attestation, every
-reply and every retry.
+reply, every estimate and every retry. Coach replies and food estimates share the key and
+its counter, so send them one at a time (see the end of [Error codes](#error-codes)).
 
 ### Encodings
 
@@ -236,6 +241,138 @@ data: {"stopReason":"end_turn"}
 
 ```
 
+### `POST /api/food/estimate`
+
+One estimate of what's in a meal, from a description, a photo, or both (steady-backend#12;
+steady `docs/technical_decisions.md`, "Voice food logging writes to Apple Health, and is
+paid" and "Steady is the food log, and photo estimates ship in 1.2.0"). The answer is one
+JSON object, not a stream. The app shows it on the review screen; nothing reaches Apple
+Health until the person confirms it there.
+
+#### Headers
+
+The same as [`/api/coach/reply`](#headers): the key id, the assertion and the challenge, or
+`x-steady-dev-bypass` from a debug build on the Simulator. The assertion's
+`clientDataHash` is `SHA-256(challenge ‖ body)` over the exact body bytes, photo included.
+
+#### Body
+
+JSON, UTF-8, at most **3 MB** (3,145,728 bytes). No other fields are allowed.
+
+```jsonc
+{
+  "text": "two scrambled eggs and a slice of toast",  // optional with a photo; required without one
+  "photo": "<base64 JPEG>",                          // optional
+  "locale": "en-US",                                 // required
+  "subscription": {                                  // required, except with the dev bypass
+    "store": "app_store",
+    "signedTransaction": "<Transaction.jwsRepresentation>"
+  }
+}
+```
+
+| Field | Rule |
+|---|---|
+| `text` | At most **1,000** characters, counted as Unicode code points (Dart runes), with or without a photo. Trimmed. Without a photo it can't be blank. |
+| `photo` | **Standard base64 with padding** (no `data:` prefix, no line breaks) of a **JPEG** (it must start `FF D8 FF`), at most **2 MB** (2,097,152 bytes) decoded. The phone shrinks and re-encodes it first (steady#230). |
+| `locale` | A BCP 47 tag: a 2–3 letter language and up to three subtags (`en`, `en-US`, `zh-Hant-TW`), at most 35 characters. Dart's `en_US` form is accepted. It's sent to the model, after the instructions, so amounts come back in the units people there use. |
+| `subscription` | As for the coach ([Subscription check](#subscription-check)). Inside the body, so the assertion covers it. |
+
+A request **with a photo** is a **photo estimate**; one **without** is a **described**
+estimate (typed or spoken: the server only ever sees text). They have separate limits.
+
+#### Response
+
+`200`, `content-type: application/json`:
+
+```json
+{
+  "items": [
+    {
+      "name": "Scrambled eggs",
+      "amount": "2 large",
+      "kcal": 180,
+      "proteinG": 12,
+      "carbsG": 2,
+      "fatG": 14,
+      "confidence": "high"
+    }
+  ],
+  "notFood": false
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `items` | One per food or drink. Empty when `notFood` is `true`. |
+| `name`, `amount` | Short text: the food, and the amount in everyday measures ("2 large", "1 cup"). |
+| `kcal`, `proteinG`, `carbsG`, `fatG` | Numbers, never negative. They may have decimals: round for display. |
+| `confidence` | `high`, `medium` (a typical portion or recipe was assumed) or `low` (a guess). |
+| `notFood` | `true` when there was nothing to log: a question, a request for advice or a target, a photo with no food in it. Show "No food in that one." |
+
+The shape is `FoodEstimateSchema` in `src/food/estimate.ts`. A reply that breaks it, or the
+rules the schema can't carry (`notFood` with items; a negative or non-finite number), is
+never sent: the app gets `server_error`.
+
+#### Error codes
+
+The body is `{"error": {"code": "<code>"}}`, plus `"retryAfter"` and `"scope"` for
+`rate_limited`. **The code is authoritative.** The codes are the coach's.
+
+| `code` | HTTP | Meaning | What the app does |
+|---|---|---|---|
+| `rate_limited` | `429`, with a `retry-after` header | `scope` says which limit: `photo` (5 photo estimates today) or `described` (15 described ones). `global` only reaches dev-bypass requests. `retryAfter` is seconds until the next UTC midnight. | "You've used today's 5 photo estimates" (or 15 descriptions), with the reset time in local time (now + `retryAfter`). Adding by hand still works. |
+| `not_subscribed` | `402` | No subscription that counts: none sent, or expired, revoked, another product or app, or not signed by Apple. **Always required here**, whatever `COACH_REQUIRE_SUBSCRIPTION` says. | Show the paywall. |
+| `device_limit` | `403` | The subscription is in use on 5 other devices in the last 30 days (the same cap as the coach's). | Say so. |
+| `attestation_failed` | `401` | As for the coach. | Re-attest once, then retry once. |
+| `bad_request` | `400` | Body malformed or over a limit: no text and no photo, text over 1,000 characters, a photo that isn't padded base64, isn't a JPEG or is over 2 MB, a bad locale, an unknown field. | A bug: don't retry. |
+| `refusal` | `422` | The model declined to answer. | "Couldn't estimate that one." Offer to describe it instead, or add it by hand. |
+| `upstream_unavailable` | `503` | Anthropic is overloaded, rate limiting, erroring or unreachable, or the estimate ran past the 50 s deadline. | "Try again shortly." The app's background retry fits here. |
+| `server_error` | `500` | Anything else: the model's reply didn't fit the schema or was cut off, a store outage, a misconfiguration. | "Try again." |
+| `coach_disabled` | `503` | The coach's kill switch (`COACH_ENABLED`) is off: it covers estimates too. Nothing was sent to Anthropic. | "Estimates are off right now." No retry loop. |
+
+**Only an estimate that comes back counts** against the day's limit: a `200`, `notFood`
+included. Every error after the limit check (`refusal`, `upstream_unavailable`,
+`server_error`) gives the count back. Unlike the coach, a refusal doesn't count, since no
+estimate came back.
+
+#### Example
+
+```text
+POST /api/food/estimate
+x-steady-attest-key-id: 3Jc...=
+x-steady-attest-assertion: omlzaWduYXR1cmVY...
+x-steady-attest-challenge: q9Xm3...
+content-type: application/json
+
+{"text":"a bagel with cream cheese","locale":"en-US","subscription":{"store":"app_store","signedTransaction":"eyJ..."}}
+```
+
+```text
+HTTP/1.1 200 OK
+content-type: application/json; charset=utf-8
+
+{"items":[{"name":"Bagel with cream cheese","amount":"1 bagel, 2 tbsp cream cheese","kcal":370,"proteinG":12,"carbsG":50,"fatG":13,"confidence":"medium"}],"notFood":false}
+```
+
+#### The request to Anthropic
+
+`buildFoodParams` in `src/food/estimate.ts`, the same request the food eval measures
+(`evals/food/README.md`):
+
+| Setting | Value |
+|---|---|
+| `model` | `claude-opus-5-5`, for photos and descriptions (Jordan, 2026-12-08, after the food eval) |
+| `system` | The instructions (`src/food/instructions.ts`, with a `cache_control` breakpoint; about 1,060 tokens, so they do cache), then the locale line (`foodLocaleNote`) as a second block |
+| user turn | The photo (if any), then the text, or "Log what's in this photo." for a photo alone |
+| `output_config` | `effort: "low"`, `format`: the JSON schema from `FoodEstimateSchema` |
+| `max_tokens` | 4,096 (thinking and the JSON together) |
+| `metadata` | not sent: nothing that identifies the device |
+| client | `client.messages.create`, not streamed; the coach's client (1 retry), aborted at 50 s from the request's start |
+
+Change the instructions, the schema, the effort, the model or the locale line, and run the
+food eval again (`npm run eval:food`).
+
 ### Dev bypass
 
 App Attest isn't supported in the Simulator. A debug build there sends
@@ -248,7 +385,8 @@ needed). The server honours it only when **all** hold:
 
 Anywhere else, a request carrying the header is rejected outright (`401
 attestation_failed`), even if it also carries a valid assertion. Bypass requests share one
-daily counter (`dev-bypass`).
+daily counter (`dev-bypass`) for coach replies, and the food estimate's photo and described
+limits under `dev-bypass` too. They skip the subscription check on both endpoints.
 
 ### Vercel Deployment Protection (for #150 / #151)
 
@@ -459,7 +597,19 @@ allowance covers all of a person's devices:
   `retryAfter` to next Monday.
 - **The global limit never refuses a subscriber.** Their requests still count towards
   `COACH_GLOBAL_DAILY_LIMIT`, but past it the log gets `alert: "global_daily_limit"` and the
-  reply goes ahead. Set it well above subscribers × 15, and watch for the alert.
+  reply goes ahead. Set it well above subscribers × 35 (15 chat replies and 20 food
+  estimates), and watch for the alert.
+
+**Food estimates** (`POST /api/food/estimate`, always with a verified subscription), per
+subscription per UTC day, counted apart from each other and from the coach:
+
+- **Photos:** `FOOD_PHOTO_DAILY_LIMIT` (default **5**). Past it: `scope: "photo"`.
+- **Described** (typed or spoken): `FOOD_DESCRIBED_DAILY_LIMIT` (default **15**). Past it:
+  `scope: "described"`.
+- Both reset at UTC midnight, and both count towards `COACH_GLOBAL_DAILY_LIMIT` (an alert
+  only, as above). With the food limits, set it well above subscribers × 35.
+- An estimate counts only when it comes back. A refusal, an unusable reply or an Anthropic
+  failure gives the count back.
 
 **Without a verified subscription** (shadow mode, before steady#182; and the dev bypass), as
 before:
@@ -482,6 +632,10 @@ Every limit answers `rate_limited` (429) with `retryAfter` (seconds) and `scope`
 resets at UTC midnight for 1.1.0; the app shows the time in the person's local time. Keep the
 Anthropic Console spend limit set as well, with auto-reload on.
 
+Food estimates cost less: measured on Opus 5.5 by the food eval, about 0.4 cents for a
+typed meal and 0.7 cents for a small plate photo; an iPhone photo is projected at about 1.2
+cents. At the daily limits that's at most about 12 cents a subscriber a day.
+
 Rough cost per reply at `low` effort: a few thousand input tokens ($4/MTok, cache reads
 $0.20/MTok) and a few hundred output tokens ($20/MTok), so around 2 to 4 cents; the
 4,096-token output cap bounds the worst case near 10 cents. Measure with the logged token
@@ -489,12 +643,13 @@ counts.
 
 ## Logging
 
-One JSON line per request (`src/log.ts`), with a fixed set of fields: route, HTTP status,
-latency, error code and reason (from fixed lists), `kind`, a 12-hex-char hash of the key id
+One JSON line per request (`src/log.ts`), with a fixed set of fields: route
+(`food.estimate` for estimates), HTTP status, latency, error code and reason (from fixed
+lists), `kind` (the coach's session kind, or `photo` / `described`), a 12-hex-char hash of the key id
 (or `dev-bypass`), `stopReason`, refusal category, the serving model and whether a fallback
 ran, input / output / cache-read / cache-write token counts, the time before calling
 Anthropic (`preStreamMs`: body, Redis and verification) and from then to the first text
-(`firstTextMs`), an
+(`firstTextMs`; for an estimate, `upstreamMs`, the whole call), an
 upstream error's class and status, whether the app cancelled, and what the subscription
 check found: `subscription` (`verified`, `none`, `bypass`, `device_limit`, or why a proof
 didn't count: `expired`, `revoked`, `product`, `app`, `environment`, `signature`,
@@ -505,10 +660,10 @@ asking Apple, `cache_error` when Redis failed), a 12-hex-char hash of the subscr
 (`subEnv`), `alert` (`global_daily_limit`), and `refunded` for a failed reply: `true` when its counts were
 given back, `false` when giving them back failed.
 
-**Never logged:** request or response bodies, the week context, turns, reply text, the raw
-key id, attestation or assertion bytes, challenges, the bypass token, signed transactions
-or transaction ids, or upstream error messages (they can quote a request). `test/reply.test.ts` checks a request's secrets
-don't appear in its log line.
+**Never logged:** request or response bodies, the week context, turns, reply text, a
+meal's text or photo, an estimate's items, the raw key id, attestation or assertion bytes, challenges, the bypass token, signed transactions
+or transaction ids, or upstream error messages (they can quote a request). `test/reply.test.ts` and
+`test/food-estimate.test.ts` check a request's secrets don't appear in its log line.
 
 Vercel's runtime logs hold what the function prints plus request metadata (method, path,
 status, duration); they don't record request or response bodies. This repo configures no
@@ -529,9 +684,11 @@ lists the names.
 | `APP_ATTEST_APP_ID` | `UXZV3C926U.com.jmagic.steady` | same | same |
 | `APP_ATTEST_ENV` | `production` | `development` | `development` |
 | `COACH_DAILY_LIMIT` | e.g. `60` | e.g. `200` | e.g. `200` |
-| `COACH_GLOBAL_DAILY_LIMIT` | e.g. `1000`; well above subscribers × 15 | e.g. `300` | e.g. `300` |
+| `COACH_GLOBAL_DAILY_LIMIT` | e.g. `1000`; well above subscribers × 35 | e.g. `300` | e.g. `300` |
 | `COACH_CHAT_DAILY_LIMIT` | unset (`15`, the paywall's number) | same | same |
 | `COACH_WEEKLY_SESSION_LIMIT` | unset (`40`) | same | same |
+| `FOOD_PHOTO_DAILY_LIMIT` | unset (`5`) | same | same |
+| `FOOD_DESCRIBED_DAILY_LIMIT` | unset (`15`) | same | same |
 | `COACH_DEV_BYPASS_TOKEN` | **unset** | a long random string | a long random string |
 | `COACH_REQUIRE_SUBSCRIPTION` | unset (shadow mode); **`true` before 1.1.0 ships** | unset, or `true` to test | unset |
 | `APP_APPLE_ID` | unset (`6826394186`, Steady's App Store id) | same | same |
@@ -603,8 +760,9 @@ For Jordan, once (#148):
    Settings → Log Drains has none; Deployment Protection is set the way #150 needs for
    Preview. Run the smoke script against the Preview URL.
 
-**`maxDuration`.** `vercel.json` gives `api/coach/reply.ts` **120 s** (10 s for the
-challenge, 15 s for register). A low-effort streamed reply takes seconds; 120 s leaves room
+**`maxDuration`.** `vercel.json` gives `api/coach/reply.ts` **120 s**, `api/food/estimate.ts`
+**60 s** (the proxy gives up at 50 s, so the app always gets an answer), 10 s for the
+challenge and 15 s for register. A low-effort streamed reply takes seconds; 120 s leaves room
 for a long one, and the proxy's own 110 s deadline makes sure the stream still ends with an
 `error` event before the platform cuts it. On the Hobby plan, 120 s needs **Fluid compute**
 (the default for new projects, where Hobby allows up to 300 s). Without Fluid compute
@@ -618,7 +776,9 @@ text never in the system prompt), every SSE path (each stop reason, refusal befo
 mid-stream, fallback, upstream errors before and mid-stream, cancel), the guardrails, the
 kill switch, rate limits, attestation and assertion verification against generated
 fixtures (each check failing on its own), the challenge and counter rules, and the dev
-bypass being rejected in production. No test calls Anthropic or Redis: the client is a
+bypass being rejected in production. `test/food-estimate.test.ts` runs the food estimate the
+way a phone sends it (a registered key, an assertion over the whole body, a signed
+subscription transaction; no bypass) through its limits, refunds and errors. No test calls Anthropic or Redis: the client is a
 scripted fake and the store is in memory. `UpstashStore` itself is thin and exercised by
 the smoke script against a deployment.
 

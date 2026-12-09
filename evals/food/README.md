@@ -11,9 +11,14 @@ three can be compared side by side.
 ## What it runs
 
 `src/food/estimate.ts` and `src/food/instructions.ts`: the request, the instructions and the
-reply's JSON schema that `POST /api/food/estimate` will use. Each case is one real call to the
-Anthropic API with the production instructions, effort and structured output. Only the endpoint
-around it (App Attest, the subscription and the limits) isn't built yet.
+reply's JSON schema that `POST /api/food/estimate` uses. Each case is one real call to the
+Anthropic API with the production instructions, effort and structured output, sent with the
+locale `en-US` (its own system block after the instructions, as the endpoint sends the phone's
+locale). The endpoint around it (App Attest, the subscription and the limits) isn't measured
+here; `test/food-estimate.test.ts` covers it.
+
+The run of 2026-12-08 (instructions hash `5efe1cda6542`) came before the locale block was
+added, so the next run's hash differs.
 
 ## The cases (`cases/`)
 
@@ -81,4 +86,5 @@ cost (`costUsd`, from list prices), for the cost side of steady#197.
 a full run of all three models should be a few dollars. That's an estimate; the experiment's
 `costUsd` is the measured figure.
 
-Run it again after any change to the instructions, the schema, the effort or the model.
+Run it again after any change to the instructions, the locale block, the schema, the effort or
+the model.
