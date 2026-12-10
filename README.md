@@ -336,8 +336,9 @@ The body is `{"error": {"code": "<code>"}}`, plus `"retryAfter"` and `"scope"` f
 
 **Only an estimate that comes back counts** against the day's limit: a `200`, `notFood`
 included. Every error after the limit check (`refusal`, `upstream_unavailable`,
-`server_error`) gives the count back. Unlike the coach, a refusal doesn't count, since no
-estimate came back.
+`server_error`) gives the count back, best-effort as for the coach: `refunded: false` in the
+log means the decrement failed (Redis unreachable, say), and that estimate stays counted.
+Unlike the coach, a refusal doesn't count, since no estimate came back.
 
 #### Retries: the `requestId`
 
@@ -649,7 +650,8 @@ subscription per UTC day, counted apart from each other and from the coach:
 - Both reset at UTC midnight, and both count towards `COACH_GLOBAL_DAILY_LIMIT` (an alert
   only, as above). With the food limits, set it well above subscribers × 35.
 - An estimate counts only when it comes back. A refusal, an unusable reply or an Anthropic
-  failure gives the count back.
+  failure gives the count back, best-effort: if the decrement fails (`refunded: false`), it
+  stays counted.
 - A retry with the same `requestId` isn't counted again: up to 2 per id, and 2 per
   subscription per kind per day, even past the limit
   ([Retries](#retries-the-requestid)).
