@@ -149,6 +149,9 @@ function evalDeps(logs: LogEntry[]): Deps {
     }),
     store: () => store,
     upstream: () => coachUpstream,
+    food: () => {
+      throw new Error("the coach eval never estimates food");
+    },
     // Never reached: dev-bypass requests skip the subscription check.
     subscriptions: () => {
       throw new Error("the eval uses the dev bypass, which skips the subscription check");

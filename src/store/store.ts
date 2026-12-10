@@ -1,7 +1,9 @@
 /**
  * What the proxy keeps in Redis. No conversation text, ever: one-time
  * challenges, each attested key's public key and counter, daily request
- * counts, and which attested keys have used each subscription. Production uses Upstash (`upstash.ts`); tests use `memory.ts`.
+ * counts, how many times each food estimate's `requestId` was taken (a
+ * random id the app made, never anything from the meal), and which attested
+ * keys have used each subscription. Production uses Upstash (`upstash.ts`); tests use `memory.ts`.
  */
 
 /** An attested App Attest key. */
@@ -41,6 +43,13 @@ export interface ProxyStore {
    * expires at `expireAtUnixSeconds` (set when it's created).
    */
   incrementDaily(key: string, expireAtUnixSeconds: number): Promise<number>;
+  /**
+   * As `incrementDaily`, but the expiry is set only when the counter has
+   * none (it was just created), so a later increment never moves it. For a
+   * food estimate's `requestId`, whose counter outlives a day by a little and
+   * must not be stretched by being reused. `decrementDaily` gives it back.
+   */
+  incrementKeepingExpiry(key: string, expireAtUnixSeconds: number): Promise<number>;
   /**
    * Takes one off the counter at `key`, keeping its expiry: a count given
    * back. Does nothing if the counter has expired or is already 0. Atomic.

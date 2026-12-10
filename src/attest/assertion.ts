@@ -32,12 +32,19 @@ export type AssertionFailure = "cbor" | "format" | "auth_data" | "rp_id" | "sign
 export type AssertionResult = { ok: true; counter: number } | { ok: false; reason: AssertionFailure };
 
 /**
- * The client data a reply's assertion covers: the one-time challenge (UTF-8)
- * followed by the exact request body bytes. The challenge is a fixed-length
- * base64url string, so the concatenation is unambiguous.
+ * The client data a request's assertion covers (a coach reply or a food
+ * estimate): the one-time challenge (UTF-8) followed by the exact request body
+ * bytes. The challenge is a fixed-length base64url string, so the
+ * concatenation is unambiguous. Copied, not spread: a photo estimate's body is
+ * a few MB.
  */
-export const replyClientData = (challenge: string, body: Uint8Array): Uint8Array =>
-  new Uint8Array([...utf8(challenge), ...body]);
+export function replyClientData(challenge: string, body: Uint8Array): Uint8Array {
+  const prefix = utf8(challenge);
+  const clientData = new Uint8Array(prefix.length + body.length);
+  clientData.set(prefix, 0);
+  clientData.set(body, prefix.length);
+  return clientData;
+}
 
 export function verifyAssertion(input: AssertionInput): AssertionResult {
   let object: unknown;

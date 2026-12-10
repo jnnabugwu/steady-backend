@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { Eval } from "braintrust";
 import { estimateFood, FOOD_EFFORT, totalsOf, type FoodEstimateResult } from "../../src/food/estimate.js";
-import { FOOD_ESTIMATE } from "../../src/food/instructions.js";
+import { FOOD_ESTIMATE, foodLocaleNote } from "../../src/food/instructions.js";
 import { UPSTREAM_CLIENT_OPTIONS } from "../../src/upstream.js";
 import { loadCases, readImage, SETS, type CaseSet, type FoodCase } from "./cases.js";
 import { scoreCase } from "./scoring.js";
@@ -76,8 +76,14 @@ function costOf(model: ModelKey, result: FoodEstimateResult): number {
   );
 }
 
-/** Ties an experiment to the exact instructions it measured. */
-const instructionsHash = createHash("sha256").update(FOOD_ESTIMATE).digest("hex").slice(0, 12);
+/**
+ * The locale every case is sent with, as the app sends its own: the cases
+ * and their reference values are American (USDA, US products).
+ */
+const LOCALE = "en-US";
+
+/** Ties an experiment to the exact instructions it measured, the locale block included. */
+const instructionsHash = createHash("sha256").update(FOOD_ESTIMATE).update(foodLocaleNote(LOCALE)).digest("hex").slice(0, 12);
 
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
@@ -112,6 +118,7 @@ async function main(): Promise<void> {
             {
               ...(c.text === undefined ? {} : { text: c.text }),
               ...(image === undefined ? {} : { image: { mediaType: "image/jpeg", data: image } }),
+              locale: LOCALE,
             },
             MODELS[model],
           );

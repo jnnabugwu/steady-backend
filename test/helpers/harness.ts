@@ -3,6 +3,7 @@ import { appStoreVerifier, type Deps } from "../../src/deps.js";
 import type { SubscriptionStatusSource } from "../../src/subscription/subscription.js";
 import type { LogEntry } from "../../src/log.js";
 import { MemoryStore } from "../../src/store/memory.js";
+import { FakeFoodModel } from "./fake-food.js";
 import { FakeUpstream } from "./fake-upstream.js";
 
 /**
@@ -15,6 +16,7 @@ export const TEST_NOW = new Date("2026-11-02T12:00:00Z");
 export interface TestDeps extends Deps {
   memory: MemoryStore;
   fake: FakeUpstream;
+  foodFake: FakeFoodModel;
   logs: LogEntry[];
   clock: { now: Date };
 }
@@ -34,6 +36,7 @@ export function makeDeps(
   options: {
     env?: Record<string, string>;
     upstream?: FakeUpstream;
+    food?: FakeFoodModel;
     roots?: string[];
     /** Trusted App Store roots (a test CA's PEM). Without them no proof verifies. */
     storeRoots?: string[];
@@ -47,12 +50,14 @@ export function makeDeps(
   const clock = { now: options.now ?? TEST_NOW };
   const memory = new MemoryStore(() => clock.now.getTime());
   const fake = options.upstream ?? new FakeUpstream();
+  const foodFake = options.food ?? new FakeFoodModel();
   const logs: LogEntry[] = [];
   let counter = 0;
   return {
     config,
     store: () => memory,
     upstream: () => fake,
+    food: () => foodFake,
     subscriptions: () => subscriptions,
     subscriptionStatus: () => options.status ?? null,
     appleRoots: options.roots ?? [],
@@ -64,6 +69,7 @@ export function makeDeps(
     log: (entry) => logs.push(entry),
     memory,
     fake,
+    foodFake,
     logs,
     clock,
   };

@@ -1,14 +1,24 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
-import type { MessageCreateParamsNonStreaming } from "@anthropic-ai/sdk/resources/messages/messages";
+import type { Message, MessageCreateParamsNonStreaming } from "@anthropic-ai/sdk/resources/messages/messages";
 import { z } from "zod";
-import { FOOD_ESTIMATE } from "./instructions.js";
+import { FOOD_ESTIMATE, foodLocaleNote } from "./instructions.js";
 
 /**
  * The food estimate request and its reply, shared by the food eval
- * (`evals/food/`) and, later, `POST /api/food/estimate` (steady-backend#12).
- * No network here: `estimateFood` takes the client.
+ * (`evals/food/`) and `POST /api/food/estimate` (`src/handlers/food.ts`,
+ * steady-backend#12). No network here: `estimateFood` takes the client.
  */
+
+/**
+ * The one Anthropic call an estimate makes. The SDK's client fits it;
+ * tests pass a scripted fake.
+ */
+export interface FoodModelClient {
+  messages: {
+    create(params: MessageCreateParamsNonStreaming, options?: { signal?: AbortSignal }): Promise<Message>;
+  };
+}
 
 /** The model the endpoint starts on. The eval compares others (steady#197). */
 export const FOOD_MODEL = "claude-opus-5-5";
@@ -47,6 +57,8 @@ export interface FoodPhoto {
 export interface FoodEstimateInput {
   text?: string;
   image?: FoodPhoto;
+  /** A BCP 47 tag (`en-US`), for the units amounts are written in. Sent as its own system block. */
+  locale?: string;
 }
 
 /** What the person sent, when they sent only a photo. */
@@ -69,10 +81,13 @@ export function buildFoodParams(
     });
   }
   content.push({ type: "text", text: text === undefined || text === "" ? PHOTO_ONLY_PROMPT : text });
+  const system: Anthropic.TextBlockParam[] = [{ type: "text", text: FOOD_ESTIMATE, cache_control: { type: "ephemeral" } }];
+  // After the cache breakpoint, so every locale reads the same cached instructions.
+  if (input.locale !== undefined) system.push({ type: "text", text: foodLocaleNote(input.locale) });
   return {
     model,
     max_tokens: FOOD_MAX_TOKENS,
-    system: [{ type: "text", text: FOOD_ESTIMATE, cache_control: { type: "ephemeral" } }],
+    system,
     messages: [{ role: "user", content }],
     output_config: { effort: FOOD_EFFORT, format: zodOutputFormat(FoodEstimateSchema) },
   };
@@ -108,7 +123,7 @@ export function isUsable(estimate: FoodEstimate): boolean {
  * (network, overload, a 4xx) throws, as the SDK's typed errors.
  */
 export async function estimateFood(
-  client: Anthropic,
+  client: FoodModelClient,
   input: FoodEstimateInput,
   model: string = FOOD_MODEL,
   signal?: AbortSignal,

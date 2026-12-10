@@ -2,18 +2,20 @@
  * Metadata-only logging: one JSON line per request.
  *
  * The fields are fixed by `LogEntry`, so nothing else can reach the logs: no
- * request or response bodies, no week context, no turns, no raw key id (only
- * `shortHash`), and no upstream error message (those can quote a request).
+ * request or response bodies, no week context, no turns, no meal text, photo
+ * or estimate, no raw key id (only `shortHash`), and no upstream error
+ * message (those can quote a request).
  */
 
 export interface LogEntry {
-  route: "attest.challenge" | "attest.register" | "coach.reply";
+  route: "attest.challenge" | "attest.register" | "coach.reply" | "food.estimate";
   status: number;
   latencyMs: number;
   /** The error code sent to the app, if any. */
   code?: string;
   /** Why attestation or validation failed, from a fixed set (no input echoed). */
   reason?: string;
+  /** The coach's session kind, or the food estimate's: `photo` or `described`. */
   kind?: string;
   /** `shortHash` of the key id, or `dev-bypass`. */
   key?: string;
@@ -34,6 +36,8 @@ export interface LogEntry {
   preStreamMs?: number;
   /** From calling Anthropic to the first snapshot. */
   firstTextMs?: number;
+  /** The food estimate's call to Anthropic, start to finish (not streamed). */
+  upstreamMs?: number;
   /** The upstream error's class and status, e.g. `RateLimitError 429`. */
   upstreamError?: string;
   /** The app cancelled the stream. */
@@ -58,6 +62,12 @@ export interface LogEntry {
   recheck?: string;
   /** Something to look at, from a fixed list: `global_daily_limit` (a subscriber's request went past it). */
   alert?: string;
+  /**
+   * A food estimate's `requestId`, as `checkFoodLimits` found it: `new`,
+   * `free` (a retry of one already counted, not counted again) or `counted`
+   * (a retry past the free ones). Never the id itself.
+   */
+  retry?: string;
   /** A failed reply's counts: `true` once given back, `false` if giving them back failed. */
   refunded?: boolean;
 }

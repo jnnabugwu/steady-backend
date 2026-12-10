@@ -44,6 +44,17 @@ if current and current > 0 then redis.call('DECR', KEYS[1]) end
 return 0
 `;
 
+/**
+ * INCR, and EXPIREAT only when the counter has no expiry yet (it was just
+ * created): a later increment never moves it. Returns the new count.
+ * ARGV: the expiry, Unix seconds.
+ */
+const INCREMENT_KEEPING_EXPIRY = `
+local count = redis.call('INCR', KEYS[1])
+if redis.call('TTL', KEYS[1]) == -1 then redis.call('EXPIREAT', KEYS[1], ARGV[1]) end
+return count
+`;
+
 const challengeKey = (challenge: string) => `attest:challenge:${challenge}`;
 const keyKey = (keyId: string) => `attest:key:${keyId}`;
 const dailyKey = (key: string) => `coach:count:${key}`;
@@ -120,6 +131,10 @@ export class UpstashStore implements ProxyStore {
       .expireat(dailyKey(key), expireAtUnixSeconds)
       .exec<[number, number]>();
     return Number(count);
+  }
+
+  async incrementKeepingExpiry(key: string, expireAtUnixSeconds: number): Promise<number> {
+    return Number(await this.redis.eval(INCREMENT_KEEPING_EXPIRY, [dailyKey(key)], [String(expireAtUnixSeconds)]));
   }
 
   async decrementDaily(key: string): Promise<void> {

@@ -4,7 +4,7 @@ import { fromBase64, sha256, shortHash, utf8 } from "./attest/bytes.js";
 import type { Config } from "./config.js";
 import type { Deps } from "./deps.js";
 
-/** Request headers a coach reply carries (README.md, "Headers"). */
+/** Request headers a coach reply or a food estimate carries (README.md, "Headers"). */
 export const HEADERS = {
   keyId: "x-steady-attest-key-id",
   assertion: "x-steady-attest-assertion",
@@ -57,7 +57,8 @@ export function tokensMatch(given: string, expected: string): boolean {
 }
 
 /**
- * Proves a reply request comes from the genuine app: an App Attest assertion
+ * Proves a request (a coach reply or a food estimate) comes from the genuine
+ * app: an App Attest assertion
  * over the one-time challenge and the exact body bytes, or (outside
  * production only) the dev bypass token. A request carrying the bypass header
  * where the bypass isn't allowed is rejected outright, even if it also
