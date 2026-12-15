@@ -59,6 +59,8 @@ export interface FoodRequest {
   /** The app's id for this estimate, a UUID, in lower case: the same on every retry of it. */
   requestId: string;
   subscription?: SubscriptionProof;
+  /** StoreKit's signed `AppTransaction`, when the app sent one: says a TestFlight install. */
+  appTransaction?: string;
 }
 
 /** A UUID in its usual 8-4-4-4-12 hex form (zod's `uuid`: an RFC 9562 version and variant, or the nil or max UUID). */
@@ -75,6 +77,7 @@ const bodySchema = z.strictObject({
       signedTransaction: z.string().min(1).max(SIGNED_TRANSACTION_MAX_CHARS),
     })
     .optional(),
+  appTransaction: z.string().min(1).max(SIGNED_TRANSACTION_MAX_CHARS).optional(),
 });
 
 /** Why a body was rejected. For tests and logs; never sent to the app. */
@@ -114,7 +117,7 @@ export function parseFoodRequest(raw: string): FoodParseResult {
   }
   const parsed = bodySchema.safeParse(json);
   if (!parsed.success) return { ok: false, reason: "schema" };
-  const { text: rawText, photo, locale, requestId, subscription } = parsed.data;
+  const { text: rawText, photo, locale, requestId, subscription, appTransaction } = parsed.data;
 
   if (!LOCALE_PATTERN.test(locale)) return { ok: false, reason: "locale" };
   if (!requestIdSchema.safeParse(requestId).success) return { ok: false, reason: "request_id" };
@@ -139,6 +142,7 @@ export function parseFoodRequest(raw: string): FoodParseResult {
       locale: locale.replaceAll("_", "-"),
       requestId: requestId.toLowerCase(),
       ...(subscription === undefined ? {} : { subscription }),
+      ...(appTransaction === undefined ? {} : { appTransaction }),
     },
   };
 }

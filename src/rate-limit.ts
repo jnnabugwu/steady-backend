@@ -21,6 +21,10 @@ import type { ProxyStore } from "./store/store.js";
  * attested device and `COACH_GLOBAL_DAILY_LIMIT` across all, both refusing,
  * as before subscriptions.
  *
+ * **TestFlight and App Review installs** (no subscription needed): the
+ * subscriber's limits, per attested key, and one more that refuses across
+ * them all, `TESTFLIGHT_GLOBAL_DAILY_LIMIT` a UTC day (scope `global`).
+ *
  * Every count is given back if the reply then fails (`refundCounts`).
  */
 
@@ -63,8 +67,10 @@ export interface LimitRequest {
   /** The attested key's hash, or `dev-bypass`. */
   subject: string;
   kind: SessionKind;
-  /** The verified subscription's id, or `null`. */
+  /** The verified subscription's id (or the TestFlight grant's), or `null`. */
   subscriptionId: string | null;
+  /** `subscriptionId` is a TestFlight grant's. */
+  testFlight?: boolean;
 }
 
 /** One request's own allowance: a counter, its limit, when it resets, and the scope reported. */
@@ -88,6 +94,7 @@ async function take(
   config: Config,
   now: Date,
   refuseGlobal: boolean,
+  testFlight = false,
 ): Promise<LimitResult> {
   const { day, resetAt: dayReset } = utcDay(now);
   const globalKey = `global:${day}`;
@@ -97,12 +104,22 @@ async function take(
     await store.decrementDaily(own.key);
     return { ok: false, scope: own.scope, retryAfter: secondsUntil(own.resetAt, now) };
   }
+  const shared = [own.key];
+  if (testFlight) {
+    const testFlightKey = `testflight:${day}`;
+    shared.push(testFlightKey);
+    if ((await store.incrementDaily(testFlightKey, dayReset)) > config.testFlightGlobalDailyLimit) {
+      await Promise.all(shared.map((key) => store.decrementDaily(key)));
+      return { ok: false, scope: "global", retryAfter: secondsUntil(dayReset, now) };
+    }
+  }
   const global = await store.incrementDaily(globalKey, dayReset);
+  const counted = [...shared, globalKey];
   if (global > config.globalDailyLimit && refuseGlobal) {
-    await Promise.all([store.decrementDaily(own.key), store.decrementDaily(globalKey)]);
+    await Promise.all(counted.map((key) => store.decrementDaily(key)));
     return { ok: false, scope: "global", retryAfter: secondsUntil(dayReset, now) };
   }
-  return { ok: true, counted: [own.key, globalKey], globalAlert: global > config.globalDailyLimit };
+  return { ok: true, counted, globalAlert: global > config.globalDailyLimit };
 }
 
 export async function checkLimits(store: ProxyStore, request: LimitRequest, config: Config, now: Date): Promise<LimitResult> {
@@ -117,7 +134,7 @@ export async function checkLimits(store: ProxyStore, request: LimitRequest, conf
             const { week, resetAt } = utcWeek(now);
             return { key: `sub-weekly:${week}:${id}`, limit: config.weeklySessionLimit, resetAt, scope: "weekly" as const };
           })();
-    return take(store, own, config, now, false);
+    return take(store, own, config, now, false, request.testFlight);
   }
 
   const device: Allowance = { key: `device:${day}:${request.subject}`, limit: config.dailyLimit, resetAt: dayReset, scope: "device" };
@@ -153,8 +170,13 @@ export interface FoodLimitRequest {
   /** The attested key's hash, or `dev-bypass`. */
   subject: string;
   kind: FoodKind;
-  /** The verified subscription's id, or `null` (the dev bypass only: food always needs a subscription otherwise). */
+  /**
+   * The verified subscription's id (or the TestFlight grant's), or `null`
+   * (the dev bypass only: food always needs one of the two otherwise).
+   */
   subscriptionId: string | null;
+  /** `subscriptionId` is a TestFlight grant's. */
+  testFlight?: boolean;
   /** The app's id for this estimate (a UUID, lower case), the same on every retry of it. */
   requestId: string;
 }
@@ -209,7 +231,7 @@ export async function checkFoodLimits(
 
   if (isRetry && attempt <= 1 + FOOD_FREE_RETRIES_PER_REQUEST_ID) {
     const free: Allowance = { key: `food-retry-${request.kind}:${day}:${owner}`, limit: FOOD_FREE_RETRIES_DAILY, resetAt, scope: request.kind };
-    const taken = await take(store, free, config, now, refuseGlobal);
+    const taken = await take(store, free, config, now, refuseGlobal, request.testFlight);
     if (taken.ok) return { ...taken, counted: [...taken.counted, idKey], retry: "free" };
     if (taken.scope === "global") {
       await store.decrementDaily(idKey);
@@ -220,7 +242,7 @@ export async function checkFoodLimits(
 
   const limit = request.kind === "photo" ? config.foodPhotoDailyLimit : config.foodDescribedDailyLimit;
   const own: Allowance = { key: `food-${request.kind}:${day}:${owner}`, limit, resetAt, scope: request.kind };
-  const taken = await take(store, own, config, now, refuseGlobal);
+  const taken = await take(store, own, config, now, refuseGlobal, request.testFlight);
   if (!taken.ok) {
     // Refused: the attempt doesn't stand, so the id isn't marked as counted.
     await store.decrementDaily(idKey);

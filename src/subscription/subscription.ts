@@ -55,6 +55,8 @@ export type SubscriptionCheck = ({ ok: true } & VerifiedSubscription) | { ok: fa
 
 export interface SubscriptionVerifier {
   verify(proof: SubscriptionProof, now: Date): Promise<SubscriptionCheck>;
+  /** Whether a signed `AppTransaction` is from a TestFlight or App Review install of this app. */
+  isSandboxInstall(signedAppTransaction: string): Promise<boolean>;
 }
 
 /** The store's current answer for a subscription, or `unknown` when it couldn't be asked. */
@@ -94,8 +96,12 @@ export const SUBSCRIPTION_KEY_IDLE_MS = 30 * 24 * 60 * 60 * 1000;
 export type SubscriptionGate =
   | {
       allow: true;
-      /** The verified subscription, or `null` (dev bypass, or not required and not verified). */
-      subscriber: { id: string } | null;
+      /**
+       * The verified subscription; a TestFlight grant (`testflight:<key>`,
+       * `testFlight: true`); or `null` (dev bypass, or not required and not
+       * verified).
+       */
+      subscriber: { id: string; testFlight?: boolean } | null;
     }
   | { allow: false; code: "not_subscribed" | "device_limit" };
 
@@ -114,35 +120,53 @@ export type SubscriptionGate =
  *   real traffic before it's switched on.
  * - `options.required` overrides that setting. The food estimate passes
  *   `true`: it's new, so there are no builds that don't send a subscription.
+ * - With no subscription that counts, a TestFlight or App Review install
+ *   (`options.appTransaction`, `TESTFLIGHT_FREE_ACCESS`) goes ahead anyway,
+ *   with its own per-key limits (steady-backend#23). A TestFlight build sees
+ *   only sandbox purchases, never the person's real one. No device slot is
+ *   bound for it.
  */
 export async function checkSubscription(
   proof: SubscriptionProof | undefined,
   auth: Extract<AuthResult, { ok: true }>,
   deps: Deps,
   fields: Partial<LogEntry>,
-  options: { required?: boolean } = {},
+  options: { required?: boolean; appTransaction?: string | undefined } = {},
 ): Promise<SubscriptionGate> {
   const required = options.required ?? deps.config.requireSubscription;
   if (auth.via === "bypass") {
     fields.subscription = "bypass";
     return { allow: true, subscriber: null };
   }
+  /** No subscription that counts: a TestFlight grant, or what `required` says. */
+  const without = async (code: "not_subscribed" | "device_limit"): Promise<SubscriptionGate> => {
+    if (
+      options.appTransaction !== undefined &&
+      deps.config.testFlightFreeAccess &&
+      (await deps.subscriptions().isSandboxInstall(options.appTransaction))
+    ) {
+      fields.subscription = "testflight";
+      return { allow: true, subscriber: { id: `testflight:${auth.subject}`, testFlight: true } };
+    }
+    return required ? { allow: false, code } : { allow: true, subscriber: null };
+  };
+
   if (proof === undefined) {
     fields.subscription = "none";
-    return required ? { allow: false, code: "not_subscribed" } : { allow: true, subscriber: null };
+    return without("not_subscribed");
   }
 
   const check = await deps.subscriptions().verify(proof, deps.now());
   if (!check.ok) {
     fields.subscription = check.reason;
-    return required ? { allow: false, code: "not_subscribed" } : { allow: true, subscriber: null };
+    return without("not_subscribed");
   }
   fields.sub = shortHash(check.id);
   fields.subEnv = check.environment;
 
   if ((await recheckStatus(check, deps, fields)) === "not_entitled") {
     fields.subscription = "store_not_entitled";
-    return required ? { allow: false, code: "not_subscribed" } : { allow: true, subscriber: null };
+    return without("not_subscribed");
   }
 
   const bound = await deps
@@ -156,7 +180,7 @@ export async function checkSubscription(
     );
   if (bound === "full") {
     fields.subscription = "device_limit";
-    return required ? { allow: false, code: "device_limit" } : { allow: true, subscriber: null };
+    return without("device_limit");
   }
   fields.subscription = "verified";
   return { allow: true, subscriber: { id: check.id } };
