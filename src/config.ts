@@ -48,6 +48,9 @@ export interface Config {
   appAppleId: number;
   /** Whether sandbox purchases count (`APP_STORE_ACCEPT_SANDBOX`, default true: App Review buys in sandbox). */
   acceptSandbox: boolean;
+  /** `TESTFLIGHT_FREE_ACCESS`: TestFlight and App Review installs need no subscription. On unless `false`. */
+  testFlightFreeAccess: boolean;
+  testFlightGlobalDailyLimit: number;
   /**
    * The In-App Purchase key, for the daily status recheck: set only when all
    * three of `APPLE_IAP_PRIVATE_KEY`, `APPLE_IAP_KEY_ID` and
@@ -72,6 +75,8 @@ export const DEFAULT_FOOD_PHOTO_DAILY_LIMIT = 5;
 export const DEFAULT_FOOD_DESCRIBED_DAILY_LIMIT = 15;
 /** Steady's App Store id (apps.apple.com/app/id6826394186). */
 export const DEFAULT_APP_APPLE_ID = 6826394186;
+/** Calls a day across all TestFlight and App Review installs: the backstop if a public TestFlight link leaks. */
+export const DEFAULT_TESTFLIGHT_GLOBAL_DAILY_LIMIT = 200;
 
 /** A setting is present but unusable. The handlers answer `server_error`. */
 export class ConfigError extends Error {
@@ -118,6 +123,10 @@ export function readConfig(env: Env): Config {
   if (acceptSandbox !== "true" && acceptSandbox !== "false") {
     throw new ConfigError("APP_STORE_ACCEPT_SANDBOX must be true or false");
   }
+  const testFlightFreeAccess = nonEmpty(env.TESTFLIGHT_FREE_ACCESS) ?? "true";
+  if (testFlightFreeAccess !== "true" && testFlightFreeAccess !== "false") {
+    throw new ConfigError("TESTFLIGHT_FREE_ACCESS must be true or false");
+  }
   return {
     coachEnabled: env.COACH_ENABLED === "true",
     anthropicApiKey: nonEmpty(env.ANTHROPIC_API_KEY),
@@ -139,6 +148,8 @@ export function readConfig(env: Env): Config {
     bundleId,
     appAppleId: positiveInt(env, "APP_APPLE_ID", DEFAULT_APP_APPLE_ID),
     acceptSandbox: acceptSandbox === "true",
+    testFlightFreeAccess: testFlightFreeAccess === "true",
+    testFlightGlobalDailyLimit: positiveInt(env, "TESTFLIGHT_GLOBAL_DAILY_LIMIT", DEFAULT_TESTFLIGHT_GLOBAL_DAILY_LIMIT),
     inAppPurchaseKey: inAppPurchaseKey(env),
   };
 }

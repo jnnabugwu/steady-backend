@@ -42,6 +42,8 @@ export interface TransactionFields {
 
 export interface AppStoreFixture {
   rootPem: string;
+  /** A signed `AppTransaction`: a sandbox (TestFlight) install unless overridden. */
+  appTransaction(fields?: Record<string, unknown>, options?: { signer?: AppStoreFixture }): Promise<string>;
   /** A signed transaction: an active monthly sandbox subscription unless overridden. */
   transaction(fields?: TransactionFields, options?: { signer?: AppStoreFixture; omitLeafMarker?: boolean }): Promise<string>;
   /**
@@ -109,6 +111,19 @@ export async function createAppStoreFixture(): Promise<AppStoreFixture> {
   const leaf = await makeLeaf(true);
   const leafWithoutMarker = await makeLeaf(false);
 
+  const jws = async (payload: Record<string, unknown>, chain: AppStoreFixture["chain"], signingLeaf: x509.X509Certificate) => {
+    const header = { alg: "ES256", x5c: [b64(signingLeaf), b64(chain.intermediate), b64(chain.root)] };
+    const signingInput = `${b64url(JSON.stringify(header))}.${b64url(JSON.stringify(payload))}`;
+    const key = createPrivateKey({
+      key: Buffer.from(await subtle.exportKey("pkcs8", chain.leafKey)),
+      format: "der",
+      type: "pkcs8",
+    });
+    // JWS ES256 signatures are raw r ‖ s, not DER.
+    const signature = sign("sha256", Buffer.from(signingInput), { key, dsaEncoding: "ieee-p1363" });
+    return `${signingInput}.${b64url(signature)}`;
+  };
+
   const fixture: AppStoreFixture = {
     rootPem: root.toString("pem"),
     chain: { leafKey: leafKeys.privateKey, leaf, leafWithoutMarker, intermediate, root, intermediateKeys },
@@ -139,16 +154,22 @@ export async function createAppStoreFixture(): Promise<AppStoreFixture> {
         offerType: 1,
         ...fields,
       };
-      const header = { alg: "ES256", x5c: [b64(signingLeaf), b64(chain.intermediate), b64(chain.root)] };
-      const signingInput = `${b64url(JSON.stringify(header))}.${b64url(JSON.stringify(payload))}`;
-      const key = createPrivateKey({
-        key: Buffer.from(await subtle.exportKey("pkcs8", chain.leafKey)),
-        format: "der",
-        type: "pkcs8",
-      });
-      // JWS ES256 signatures are raw r ‖ s, not DER.
-      const signature = sign("sha256", Buffer.from(signingInput), { key, dsaEncoding: "ieee-p1363" });
-      return `${signingInput}.${b64url(signature)}`;
+      return jws(payload, chain, signingLeaf);
+    },
+
+    async appTransaction(fields = {}, options = {}) {
+      const chain = options.signer?.chain ?? fixture.chain;
+      const now = TEST_NOW.getTime();
+      const payload = {
+        receiptType: "Sandbox",
+        bundleId: TEST_BUNDLE_ID,
+        applicationVersion: "42",
+        originalApplicationVersion: "1.0",
+        receiptCreationDate: now - 60_000,
+        originalPurchaseDate: now - dayMs,
+        ...fields,
+      };
+      return jws(payload, chain, chain.leaf);
     },
   };
   return fixture;

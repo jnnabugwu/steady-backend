@@ -64,6 +64,22 @@ export class AppStoreVerifier implements SubscriptionVerifier {
     ]);
   }
 
+  /**
+   * Whether `signedAppTransaction` (StoreKit's `AppTransaction`) is Apple's,
+   * for this app, from a sandbox install: TestFlight or App Review, which
+   * nothing in it tells apart. A production or Xcode one is never.
+   */
+  async isSandboxInstall(signedAppTransaction: string): Promise<boolean> {
+    const verifier = this.verifiers.get("Sandbox");
+    if (!this.options.acceptSandbox || verifier === undefined) return false;
+    try {
+      await verifier.verifyAndDecodeAppTransaction(signedAppTransaction);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async verify(proof: SubscriptionProof, now: Date): Promise<SubscriptionCheck> {
     const environment = claimedEnvironment(proof.signedTransaction);
     if (environment === null) return { ok: false, reason: "malformed" };

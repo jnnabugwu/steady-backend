@@ -143,6 +143,8 @@ sends instruction or prompt text.
 }
 ```
 
+`appTransaction` (optional) sits beside it ([TestFlight and App Review](#testflight-and-app-review)).
+
 `subscription` sits inside the body, so the App Attest assertion covers it: it can't be
 swapped onto someone else's signed request.
 
@@ -280,6 +282,7 @@ JSON, UTF-8, at most **3 MB** (3,145,728 bytes). No other fields are allowed.
 | `locale` | A BCP 47 tag: a 2–3 letter language and up to three subtags (`en`, `en-US`, `zh-Hant-TW`), at most 35 characters. Dart's `en_US` form is accepted. It's sent to the model, after the instructions, so amounts come back in the units people there use. |
 | `requestId` | A **UUID** (`8-4-4-4-12` hex, an RFC 9562 version and variant; either case), made once per meal and sent **unchanged on every retry of it**, after a relaunch too (the app uses its pending estimate's id). A retry with the same id isn't counted again: see [Retries](#retries-the-requestid) below. Never logged. |
 | `subscription` | As for the coach ([Subscription check](#subscription-check)). Inside the body, so the assertion covers it. |
+| `appTransaction` | Optional, as for the coach ([TestFlight and App Review](#testflight-and-app-review)). |
 
 A request **with a photo** is a **photo estimate**; one **without** is a **described**
 estimate (typed or spoken: the server only ever sees text). They have separate limits.
@@ -597,6 +600,23 @@ script so the count and the add are atomic). A sixth key is refused (`device_lim
 unused for 30 days drops out. Reinstalls and new phones make new keys, and App Store
 3.1.2(a) wants a subscription to work on all of a person's devices, hence 5 and not 1.
 
+### TestFlight and App Review
+
+A TestFlight build sees only sandbox purchases, never the person's real one. So both routes
+also take an optional `appTransaction` in the body: StoreKit's signed `AppTransaction`
+(`jwsRepresentation`, at most 16,384 characters), inside the signed body like
+`subscription`. When there's no subscription that counts, and it verifies against the same
+pinned root as **Steady's**, with `receiptType: Sandbox`, the request goes ahead (logged
+`subscription: "testflight"`). No device slot is bound. A production or Xcode one gets
+nothing.
+
+- **App Review is sandbox too**, and nothing tells them apart, so reviewers also get through.
+  The app keeps the paywall in front of the coach on every install (steady#308).
+- **Limits:** the subscriber's (chat, weekly, photo, described), per attested key, then
+  `TESTFLIGHT_GLOBAL_DAILY_LIMIT` calls a UTC day across all such installs (scope `global`):
+  the backstop if a public TestFlight link leaks.
+- **Off:** `TESTFLIGHT_FREE_ACCESS=false`, or `APP_STORE_ACCEPT_SANDBOX=false`.
+
 **Required, or shadow mode.** With `COACH_REQUIRE_SUBSCRIPTION=true`, a request without a
 subscription that counts gets `not_subscribed` and Anthropic is never called. Unset (the
 default), the check runs and logs what it found (`subscription`, below) but refuses nothing,
@@ -696,7 +716,7 @@ ran, input / output / cache-read / cache-write token counts, the time before cal
 Anthropic (`preStreamMs`: body, Redis and verification) and from then to the first text
 (`firstTextMs`; for an estimate, `upstreamMs`, the whole call), an
 upstream error's class and status, whether the app cancelled, and what the subscription
-check found: `subscription` (`verified`, `none`, `bypass`, `device_limit`, or why a proof
+check found: `subscription` (`verified`, `testflight`, `none`, `bypass`, `device_limit`, or why a proof
 didn't count: `expired`, `revoked`, `product`, `app`, `environment`, `signature`,
 `malformed`; or `store_not_entitled` when the daily recheck says `not_entitled`: refunded,
 expired or in billing retry), the recheck when it ran (`recheck`: `entitled`,
@@ -739,6 +759,8 @@ lists the names.
 | `COACH_REQUIRE_SUBSCRIPTION` | unset (shadow mode); **`true` before 1.1.0 ships** | unset, or `true` to test | unset |
 | `APP_APPLE_ID` | unset (`6826394186`, Steady's App Store id) | same | same |
 | `APP_STORE_ACCEPT_SANDBOX` | unset (`true`: App Review buys in sandbox) | same | same |
+| `TESTFLIGHT_FREE_ACCESS` | unset (`true`); `false` to make testers subscribe | same | same |
+| `TESTFLIGHT_GLOBAL_DAILY_LIMIT` | unset (`200`) | same | same |
 | `APPLE_IAP_PRIVATE_KEY` | the In-App Purchase key's whole `.p8` text (Sensitive) | unset, or the same to test the recheck | unset |
 | `APPLE_IAP_KEY_ID` | its 10-character Key ID (Sensitive) | as above | unset |
 | `APPLE_IAP_ISSUER_ID` | the App Store Connect Issuer ID (Sensitive) | as above | unset |

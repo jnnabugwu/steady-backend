@@ -107,13 +107,15 @@ export async function handleReply(request: Request, deps: Deps): Promise<Respons
     if (!parsed.ok) return reject("bad_request", parsed.reason);
     fields.kind = parsed.request.kind;
 
-    const gate = await checkSubscription(parsed.request.subscription, auth, deps, fields);
+    const gate = await checkSubscription(parsed.request.subscription, auth, deps, fields, {
+      appTransaction: parsed.request.appTransaction,
+    });
     if (!gate.allow) return reject(gate.code);
 
     const store = deps.store();
     const limit = await checkLimits(
       store,
-      { subject: auth.subject, kind: parsed.request.kind, subscriptionId: gate.subscriber?.id ?? null },
+      { subject: auth.subject, kind: parsed.request.kind, subscriptionId: gate.subscriber?.id ?? null, testFlight: gate.subscriber?.testFlight ?? false },
       deps.config,
       deps.now(),
     );

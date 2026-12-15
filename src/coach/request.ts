@@ -61,6 +61,8 @@ export interface CoachRequest {
   turns: Turn[];
   /** Proof of the coach's subscription, when the app sent one. */
   subscription?: SubscriptionProof;
+  /** StoreKit's signed `AppTransaction`, when the app sent one: says a TestFlight install. */
+  appTransaction?: string;
 }
 
 /** Unicode code points, as Dart counts runes. */
@@ -82,6 +84,7 @@ const bodySchema = z.strictObject({
       signedTransaction: z.string().min(1).max(SIGNED_TRANSACTION_MAX_CHARS),
     })
     .optional(),
+  appTransaction: z.string().min(1).max(SIGNED_TRANSACTION_MAX_CHARS).optional(),
 });
 
 /** Why a body was rejected. For tests and logs; never sent to the app. */
@@ -113,8 +116,11 @@ export function parseCoachRequest(raw: string): ParseResult {
   }
   const parsed = bodySchema.safeParse(json);
   if (!parsed.success) return { ok: false, reason: "schema" };
-  const { kind, weekContext, turns: rawTurns, subscription } = parsed.data;
-  const proof = subscription === undefined ? {} : { subscription };
+  const { kind, weekContext, turns: rawTurns, subscription, appTransaction } = parsed.data;
+  const proof = {
+    ...(subscription === undefined ? {} : { subscription }),
+    ...(appTransaction === undefined ? {} : { appTransaction }),
+  };
 
   let total = 0;
   const turns: Turn[] = [];

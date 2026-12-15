@@ -73,13 +73,22 @@ export async function handleFoodEstimate(request: Request, deps: Deps): Promise<
 
     // Always required: no build sends estimates without a subscription, so
     // there's no shadow mode to keep (the dev bypass still skips it).
-    const gate = await checkSubscription(meal.subscription, auth, deps, fields, { required: true });
+    const gate = await checkSubscription(meal.subscription, auth, deps, fields, {
+      required: true,
+      appTransaction: meal.appTransaction,
+    });
     if (!gate.allow) return reject(gate.code);
 
     const store = deps.store();
     const limit = await checkFoodLimits(
       store,
-      { subject: auth.subject, kind: meal.kind, subscriptionId: gate.subscriber?.id ?? null, requestId: meal.requestId },
+      {
+        subject: auth.subject,
+        kind: meal.kind,
+        subscriptionId: gate.subscriber?.id ?? null,
+        testFlight: gate.subscriber?.testFlight ?? false,
+        requestId: meal.requestId,
+      },
       deps.config,
       deps.now(),
     );

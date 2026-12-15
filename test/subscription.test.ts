@@ -3,7 +3,9 @@ import { replyClientData } from "../src/attest/assertion.js";
 import { toBase64, utf8 } from "../src/attest/bytes.js";
 import { HEADERS } from "../src/auth.js";
 import { handleChallenge, handleRegister } from "../src/handlers/attest.js";
+import { handleFoodEstimate } from "../src/handlers/food.js";
 import { handleReply } from "../src/handlers/reply.js";
+import { checkFoodLimits, checkLimits, refundCounts } from "../src/rate-limit.js";
 import type { LogEntry } from "../src/log.js";
 import { MemoryStore } from "../src/store/memory.js";
 import { UpstashStore } from "../src/store/upstash.js";
@@ -155,6 +157,20 @@ describe("POST /api/coach/reply with the subscription required", () => {
     expect(deps.fake.calls).toHaveLength(0);
   });
 
+  test("a TestFlight install's appTransaction streams a reply and gets a food estimate with no subscription", async () => {
+    const deps = await registeredDeps();
+    const appTransaction = await store.appTransaction();
+    const events = await readSse(await handleReply(await signedReply(deps, chatBody({ appTransaction }), 1), deps));
+    expect(events.at(-1)?.event).toBe("done");
+    expect(deps.logs.at(-1)).toMatchObject({ status: 200, subscription: "testflight" });
+
+    const meal = JSON.stringify({ text: "a bagel", locale: "en-US", requestId: "3f2b8c1e-7d4a-4c9b-9e21-5a6f0d8b7c43", appTransaction });
+    const estimate = await handleFoodEstimate(await signedReply(deps, meal, 2), deps);
+    expect(estimate.status).toBe(200);
+    expect(deps.logs.at(-1)).toMatchObject({ route: "food.estimate", subscription: "testflight" });
+    expect(JSON.stringify(deps.logs)).not.toContain(appTransaction.split(".")[1]);
+  });
+
   test("a sixth device: 403 device_limit", async () => {
     const deps = await registeredDeps();
     const sent = await proof();
@@ -251,4 +267,84 @@ describe("binding keys to a subscription", () => {
       expect(command.slice(2)).toEqual([1, "sub:keys:app_store:sandbox:1", "abc", "4000", "5000", "5", "1000"]);
     });
   });
+});
+
+describe("TestFlight and App Review installs (steady-backend#23)", () => {
+  const testFlightGate = async (deps: TestDeps, appTransaction: string, sent?: Awaited<ReturnType<typeof proof>>) => {
+    const fields: Partial<LogEntry> = {};
+    const result = await checkSubscription(sent, attested("key-a"), deps, fields, { required: true, appTransaction });
+    return { result, fields };
+  };
+  const granted = { allow: true, subscriber: { id: "testflight:key-a", testFlight: true } };
+  const refused = { allow: false, code: "not_subscribed" };
+  const make = (env: Record<string, string> = {}) => makeDeps({ env: { ...REQUIRED, ...env }, storeRoots: [store.rootPem] });
+
+  test("a sandbox install needs no subscription", async () => {
+    expect(await testFlightGate(make(), await store.appTransaction())).toEqual({
+      result: granted,
+      fields: { subscription: "testflight" },
+    });
+  });
+
+  test("a subscription that doesn't count falls back to the grant; one that does wins", async () => {
+    const deps = make();
+    const expired = await proof({ expiresDate: TEST_NOW.getTime() - 1 });
+    expect((await testFlightGate(deps, await store.appTransaction(), expired)).result).toEqual(granted);
+    const { result, fields } = await testFlightGate(deps, await store.appTransaction(), await proof());
+    expect(result).toEqual({ allow: true, subscriber: { id: "app_store:sandbox:2000000999000001" } });
+    expect(fields.subscription).toBe("verified");
+  });
+
+  test("an App Store, Xcode, other app's, forged or wrong kind of record gets nothing", async () => {
+    const other = await createAppStoreFixture();
+    for (const appTransaction of [
+      await store.appTransaction({ receiptType: "Production", appAppleId: 6826394186 }),
+      await store.appTransaction({ receiptType: "Xcode" }),
+      await store.appTransaction({ bundleId: "com.example.other" }),
+      await store.appTransaction({}, { signer: other }),
+      await store.transaction(),
+      "not-a-jws",
+    ]) {
+      expect((await testFlightGate(make(), appTransaction)).result).toEqual(refused);
+    }
+  });
+
+  test("switched off by TESTFLIGHT_FREE_ACCESS or APP_STORE_ACCEPT_SANDBOX", async () => {
+    for (const env of [{ TESTFLIGHT_FREE_ACCESS: "false" }, { APP_STORE_ACCEPT_SANDBOX: "false" }] as Record<string, string>[]) {
+      expect((await testFlightGate(make(env), await store.appTransaction())).result).toEqual(refused);
+    }
+  });
+
+  test("its limits: the subscriber's per key, then one across all installs", async () => {
+    const deps = make({ COACH_CHAT_DAILY_LIMIT: "2", TESTFLIGHT_GLOBAL_DAILY_LIMIT: "3" });
+    const take = (subject: string) =>
+      checkLimits(
+        deps.memory,
+        { subject, kind: "chat", subscriptionId: `testflight:${subject}`, testFlight: true },
+        deps.config,
+        TEST_NOW,
+      );
+    expect((await take("a")).ok).toBe(true);
+    expect((await take("a")).ok).toBe(true);
+    expect(await take("a")).toMatchObject({ ok: false, scope: "chat" });
+    expect((await take("b")).ok).toBe(true);
+    expect(await take("b")).toMatchObject({ ok: false, scope: "global" });
+  });
+
+  test("a food estimate counts towards the same cap, and a refused one is given back", async () => {
+    const deps = make({ TESTFLIGHT_GLOBAL_DAILY_LIMIT: "1" });
+    const take = (requestId: string) =>
+      checkFoodLimits(
+        deps.memory,
+        { subject: "a", kind: "described", subscriptionId: "testflight:a", testFlight: true, requestId },
+        deps.config,
+        TEST_NOW,
+      );
+    const first = await take("one");
+    expect(first.ok).toBe(true);
+    expect(await take("two")).toMatchObject({ ok: false, scope: "global" });
+    if (first.ok) await refundCounts(deps.memory, first.counted);
+    expect((await take("two")).ok).toBe(true);
+  });
+
 });
