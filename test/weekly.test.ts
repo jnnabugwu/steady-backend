@@ -10,7 +10,7 @@ describe("weekly topic prompts", () => {
   test("the logging topic opens by asking how the week felt, as its only question", () => {
     const prompt = weeklyTopicPrompt("logging");
     expect(prompt).toContain("asking how the week felt");
-    expect(prompt).toContain("logging consistency");
+    expect(prompt).toContain("check-in consistency");
     // One question per reply (RULES). The prompt used to ask for the feeling
     // question *and* a second one from the data.
     expect(prompt).toContain("as your only question");
@@ -19,7 +19,7 @@ describe("weekly topic prompts", () => {
 
   test("each later topic is a new thread that leaves the last behind", () => {
     expect(weeklyTopicPrompt("steps")).toContain("new topic");
-    expect(weeklyTopicPrompt("steps")).toContain("Leave logging behind");
+    expect(weeklyTopicPrompt("steps")).toContain("Leave the check-ins behind");
     expect(weeklyTopicPrompt("cravings")).toContain("new topic");
   });
 

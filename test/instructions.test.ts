@@ -102,15 +102,16 @@ for (const [kind, text] of Object.entries(kinds)) {
     test("stays compact", () => {
       // The Dart test's bound, kept: the hosted model has no 4,096-token
       // window, but the instructions are word for word from the app and
-      // growing them should be a deliberate edit to this test.
-      expect(text.length).toBeLessThan(2600);
+      // growing them should be a deliberate edit to this test (the check-in
+      // rules for weekly promises took it from 2,600 to 3,200).
+      expect(text.length).toBeLessThan(3200);
     });
   });
 }
 
 test("the weekly session keeps logging and steps as separate threads", () => {
   expect(WEEKLY_SESSION).toContain("two things, one at a time, as separate topics");
-  const logging = WEEKLY_SESSION.indexOf("first logging consistency");
+  const logging = WEEKLY_SESSION.indexOf("first check-in consistency");
   const steps = WEEKLY_SESSION.indexOf("then step consistency");
   expect(logging).toBeGreaterThanOrEqual(0);
   expect(steps).toBeGreaterThan(logging);
@@ -166,7 +167,7 @@ describe("summary instructions", () => {
   });
 
   test("leaves out cravings and calorie, step and weight figures (the app's CLAUDE.md §7), not day counts", () => {
-    expectAll(SUMMARY, ["Leave out cravings", "leave out every calorie, step and weight figure", "how many days were logged"]);
+    expectAll(SUMMARY, ["Leave out cravings", "leave out every calorie, step and weight figure", "how many days they checked in"]);
   });
 
   test("never adds calorie targets, weight goals, deficits or diets", () => {
