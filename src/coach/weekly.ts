@@ -25,13 +25,13 @@ export function weeklyTopicPrompt(topic: WeeklyTopic): string {
     case "logging":
       return (
         "Begin the weekly check-in by asking how the week felt. Keep it to " +
-        "logging consistency: which days were logged fully, partly or " +
-        "skipped. Make at most one observation from the data, and ask how " +
+        "check-in consistency: which days were logged fully, partly or skipped. " +
+        "Don't call it food logging. Make at most one observation from the data, and ask how " +
         "the week felt as your only question."
       );
     case "steps":
       return (
-        "Move to a new topic: step consistency this week. Leave logging behind. " +
+        "Move to a new topic: step consistency this week. Leave the check-ins behind. " +
         "One observation from the step data, one question. If there is no " +
         "step data, say so briefly and ask how moving felt this week."
       );
