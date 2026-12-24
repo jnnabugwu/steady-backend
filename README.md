@@ -506,13 +506,19 @@ and `members` keeps days rather than times so a row can't be matched to a coach 
 
 ### Groups database
 
-Postgres, through `GROUPS_DATABASE_URL`. **Use a different database, with its own credentials, in
-Preview and Production.** Any provider works; prefer its pooled connection string, and require TLS
+Postgres on Neon, through `GROUPS_DATABASE_URL`. Use its pooled connection string, and require TLS
 (`sslmode=verify-full`).
 
+**There is one database, for Production only.** Never set its connection string in Preview or
+Development: unfinished code would run on real people's data. So groups stay off in Preview, and
+debug builds, which talk to Preview, can't use them. Test groups with `npm test`, or `vercel dev`
+and a local Postgres. The first check on a real phone is a TestFlight build, against the live
+database. To test groups in Preview later, give it a separate Neon project, not a branch: a branch
+copies its parent's data.
+
 Migrations are the SQL files in `migrations/`, applied in name order, once each, in one
-transaction. Nothing applies them on deploy: run this against each database **before** deploying
-code that needs them. It prints the database's name and host first.
+transaction. Nothing applies them on deploy: run this against Production **before** merging
+code that needs them, since merging deploys. It prints the database's name and host first.
 
 ```sh
 GROUPS_DATABASE_URL=... npm run db:migrate
@@ -848,9 +854,9 @@ lists the names.
 | `APPLE_IAP_PRIVATE_KEY` | the In-App Purchase key's whole `.p8` text (Sensitive) | unset, or the same to test the recheck | unset |
 | `APPLE_IAP_KEY_ID` | its 10-character Key ID (Sensitive) | as above | unset |
 | `APPLE_IAP_ISSUER_ID` | the App Store Connect Issuer ID (Sensitive) | as above | unset |
-| `GROUPS_ENABLED` | unset until groups ship, then `true` | `true` | `true` |
-| `GROUPS_DATABASE_URL` | the production groups database (Sensitive) | **a different database** (Sensitive) | a local or development database |
-| `GROUPS_CREATE_DAILY_LIMIT` | unset (`5`) | e.g. `200`: every bypass request shares one count | same as Preview |
+| `GROUPS_ENABLED` | unset until groups ship, then `true` | **unset**: no database | `true`, with a local Postgres |
+| `GROUPS_DATABASE_URL` | the production groups database (Sensitive) | **unset, never the production one** | a local Postgres, never the production one |
+| `GROUPS_CREATE_DAILY_LIMIT` | unset (`5`) | unset | e.g. `200`: every bypass request shares one count |
 | `GROUPS_CREATE_GLOBAL_DAILY_LIMIT` | unset (`500`) | same | same |
 | `GROUPS_MEMBER_DAILY_LIMIT` | unset (`1000`) | same | same |
 
