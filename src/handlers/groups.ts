@@ -3,7 +3,7 @@ import { toBase64Url } from "../attest/bytes.js";
 import { authenticateReply } from "../auth.js";
 import { ConfigError } from "../config.js";
 import type { Deps } from "../deps.js";
-import { authenticateMember, hashSecret } from "../groups/auth.js";
+import { authenticateMember, hashSecret, type MemberAuthResult } from "../groups/auth.js";
 import { errorCode } from "../groups/db.js";
 import { createMember, deleteMember, renameMember } from "../groups/members.js";
 import { checkName } from "../groups/name.js";
@@ -28,6 +28,7 @@ async function groupsRequest(
   route: GroupsRoute,
   deps: Deps,
   handle: (reject: Reject) => Promise<Response>,
+  { evenWhenOff = false } = {},
 ): Promise<Response> {
   const started = Date.now();
   let fields: GroupsLogFields = {};
@@ -37,13 +38,20 @@ async function groupsRequest(
   };
   let response: Response;
   try {
-    response = deps.config.groupsEnabled ? await handle(reject) : reject("groups_disabled");
+    response = deps.config.groupsEnabled || evenWhenOff ? await handle(reject) : reject("groups_disabled");
   } catch (error) {
     // The code only: a Postgres error's message and detail can quote a name.
     response = reject("server_error", error instanceof ConfigError ? "config" : (errorCode(error) ?? "unexpected"));
   }
   deps.log({ route, status: response.status, latencyMs: Date.now() - started, ...fields });
   return response;
+}
+
+/** A failed member check. A ban also says which code to quote in an appeal; it's never logged. */
+function refuseMember(auth: MemberAuthResult & { ok: false }, reject: Reject): Response {
+  const response = reject(auth.code, auth.reason);
+  if (auth.appealCode === undefined) return response;
+  return jsonResponse(response.status, { error: { code: auth.code, appealCode: auth.appealCode } });
 }
 
 const NameBody = z.strictObject({ name: z.string() });
@@ -100,7 +108,7 @@ export function handleCreateMember(request: Request, deps: Deps): Promise<Respon
 export function handleRenameMember(request: Request, deps: Deps): Promise<Response> {
   return groupsRequest("groups.me.update", deps, async (reject) => {
     const auth = await authenticateMember(request, deps);
-    if (!auth.ok) return reject(auth.code, auth.reason);
+    if (!auth.ok) return refuseMember(auth, reject);
     const limit = await checkMemberLimit(deps.store(), auth.memberId, deps.config, deps.now());
     if (!limit.ok) return reject("rate_limited", limit.scope, limit);
     const body = await readBody(request, MAX_BODY_BYTES);
@@ -118,15 +126,16 @@ export function handleRenameMember(request: Request, deps: Deps): Promise<Respon
 /**
  * `DELETE /api/groups/members/me`: deletes the member and everything they
  * sent (`deleteMember`). `204`. Not rate limited: it works once, and someone
- * over their limit can still delete their data.
+ * over their limit can still delete their data. The kill switch doesn't stop
+ * it either: people can always delete their data.
  */
 export function handleDeleteMember(request: Request, deps: Deps): Promise<Response> {
   return groupsRequest("groups.me.delete", deps, async (reject) => {
     const auth = await authenticateMember(request, deps);
-    if (!auth.ok) return reject(auth.code, auth.reason);
+    if (!auth.ok) return refuseMember(auth, reject);
     if (!(await deleteMember(deps.groupsDb(), auth.memberId))) return reject("member_auth_failed", "credentials");
     return noContent();
-  });
+  }, { evenWhenOff: true });
 }
 
 const noContent = () => new Response(null, { status: 204, headers: { "cache-control": "no-store" } });

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest"
 import { replyClientData } from "../src/attest/assertion.js";
 import { sha256, shortHash, toBase64, utf8 } from "../src/attest/bytes.js";
 import { HEADERS } from "../src/auth.js";
-import { MEMBER_HEADERS } from "../src/groups/auth.js";
+import { appealCode, MEMBER_HEADERS } from "../src/groups/auth.js";
 import { inTransaction } from "../src/groups/db.js";
 import { deleteMember } from "../src/groups/members.js";
 import { migrate } from "../src/groups/migrate.js";
@@ -204,16 +204,19 @@ describe.skipIf(skipWithoutPostgres)("groups members (Postgres)", () => {
     test("a banned secret gets its own answer for a year, whatever id comes with it", async () => {
       const deps = depsWith();
       const [maya, sam] = [await join(deps, "Maya"), await join(deps, "Sam")];
-      await pg.db.query("insert into bans select secret_hash, '2026-11-02' from members where id = $1", [maya.memberId]);
+      await pg.db.query("insert into bans select secret_hash, '2026-11-02', 'other' from members where id = $1", [maya.memberId]);
       await deleteMember(pg.db, maya.memberId);
+      const code = appealCode(sha256(utf8(maya.secret)));
 
       for (const headers of [headersOf(maya), headersOf({ ...sam, secret: maya.secret })]) {
         for (const response of [await rename(deps, headers), await remove(deps, headers)]) {
           expect(response.status).toBe(403);
-          expect(await response.json()).toEqual({ error: { code: "member_banned" } });
+          expect(await response.json()).toEqual({ error: { code: "member_banned", appealCode: code } });
         }
       }
       expect(deps.logs.at(-1)).toMatchObject({ status: 403, code: "member_banned", reason: "banned" });
+      expect(JSON.stringify(deps.logs)).not.toContain(code);
+      expect(await count("bans")).toBe(1);
       // The banned id alone says nothing about a ban, and nobody else is affected.
       expect((await rename(deps, headersOf({ ...maya, secret: "A".repeat(43) }))).status).toBe(401);
       expect((await rename(deps, headersOf(sam))).status).toBe(204);
@@ -222,6 +225,13 @@ describe.skipIf(skipWithoutPostgres)("groups members (Postgres)", () => {
       expect((await rename(deps, headersOf(maya))).status).toBe(403);
       deps.clock.now = new Date("2027-11-02T12:00:00Z");
       expect((await rename(deps, headersOf(maya))).status).toBe(401);
+    });
+
+    test("an appeal code is the first 40 bits of the hash, in letters that can't be misread", () => {
+      const hash = (...start: number[]) => Uint8Array.from([...start, ...new Array<number>(32 - start.length).fill(0xff)]);
+      expect(appealCode(hash(0, 0, 0, 0, 0))).toBe("0000-0000");
+      expect(appealCode(hash())).toBe("ZZZZ-ZZZZ");
+      expect(appealCode(hash(0x00, 0x44, 0x32, 0x14, 0xc7))).toBe("0123-4567");
     });
 
     test("the stored hash doesn't work as the secret", async () => {
@@ -339,15 +349,29 @@ describe.skipIf(skipWithoutPostgres)("groups members (Postgres)", () => {
   });
 
   describe("the kill switch", () => {
-    test("turns groups off without the database, and the coach stays on", async () => {
+    test("turns everything but deleting off, without the database, and the coach stays on", async () => {
       const deps = makeDeps({ env: { GROUPS_ENABLED: "" } }); // no groups database at all
-      for (const response of [await createViaBypass(deps), await rename(deps, {}), await remove(deps, {})]) {
+      for (const response of [await createViaBypass(deps), await rename(deps, {})]) {
         expect(response.status).toBe(503);
         expect(await response.json()).toEqual({ error: { code: "groups_disabled" } });
       }
       const headers = { [HEADERS.devBypass]: "dev-token-for-tests" };
       const reply = new Request("https://proxy.test/api/coach/reply", { method: "POST", headers, body: chatBody() });
       expect((await handleReply(reply, deps)).status).toBe(200);
+    });
+
+    test("people can still delete their data when it's off, and a ban still stands", async () => {
+      const on = depsWith();
+      const [maya, sam] = [await join(on, "Maya"), await join(on, "Sam")];
+      await pg.db.query("insert into bans select secret_hash, '2026-11-02', 'offensive_name' from members where id = $1", [sam.memberId]);
+      await deleteMember(pg.db, sam.memberId);
+
+      const off = depsWith({ GROUPS_ENABLED: "" });
+      expect((await remove(off, headersOf({ ...maya, secret: "A".repeat(43) }))).status).toBe(401);
+      expect((await remove(off, headersOf(maya))).status).toBe(204);
+      expect(await count("members")).toBe(0);
+      expect((await remove(off, headersOf(sam))).status).toBe(403);
+      expect(await count("bans")).toBe(1);
     });
 
     test("the coach's own switch doesn't turn groups off", async () => {
@@ -440,7 +464,7 @@ describe.skipIf(skipWithoutPostgres)("groups members (Postgres)", () => {
         stones: "member_id day state",
         waves: "from_member_id to_member_id day",
         reports: "id reporter_id member_id group_id reason reported_name created_at handled_on",
-        bans: "secret_hash banned_on",
+        bans: "secret_hash banned_on reason",
         schema_migrations: "name applied_at",
       });
     });
@@ -469,6 +493,9 @@ describe.skipIf(skipWithoutPostgres)("groups members (Postgres)", () => {
       const report = "insert into reports (member_id, reason, reported_name) values ($1, $2, 'Maya')";
       await pg.db.query(report, [maya, "impersonation"]);
       await expect(pg.db.query(report, [maya, "free text"])).rejects.toMatchObject({ code: "23514" });
+      await expect(
+        pg.db.query("insert into bans values ($1, '2026-11-01', 'free text')", [Buffer.alloc(32)]),
+      ).rejects.toMatchObject({ code: "23514" });
       const group = await makeGroup(maya);
       await expect(pg.db.query("update groups set owner_id = $1 where id = $2", [sam, group])).rejects.toMatchObject({ code: "23503" });
     });

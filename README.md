@@ -468,8 +468,8 @@ A member is a name, a random id and a 256-bit secret. There's no email, password
 - **Delete** removes the member's name, memberships, stones, and the waves they sent and
   received. A group they ran passes to its longest-standing member, or is deleted if it's empty.
   A report they sent stays, without saying who sent it. Reports about them go.
-- **A ban** deletes the member the same way and keeps only their secret's SHA-256 and the day, for
-  a year. The check is here; the command that bans someone comes with #27.
+- **A ban** deletes the member the same way and keeps only their secret's SHA-256, the day and
+  the reason, for a year. The check is here; the command that bans someone comes with #27.
 - **Name rules:** trimmed, 1 to 24 Unicode code points, something visible, no control or
   invisible formatting characters, and not on a short list of blocked words
   (`src/groups/name.ts`).
@@ -480,10 +480,10 @@ Errors are `{"error": {"code": "..."}}`:
 |---|---|---|---|
 | `invalid_name` | `422` | The name breaks a rule above. | Ask for another name. |
 | `member_auth_failed` | `401` | Headers missing or malformed, a wrong secret, or a member who never existed or was deleted. Always the same answer. | Join again as a new member. |
-| `member_banned` | `403` | This secret was banned from groups in the last year. | Keep the secret, say they can't use groups, and don't offer to create or join one. |
+| `member_banned` | `403` | This secret was banned from groups in the last year. Comes with `appealCode`, e.g. `{"error": {"code": "member_banned", "appealCode": "K7QM-2XRD"}}`: 8 letters and digits, always the same for one ban. | Keep the secret, say they can't use groups, show the code to quote in an email, and don't offer to create or join one. |
 | `attestation_failed` | `401` | Creating a member only: as for the coach. | Re-attest once, then retry once. |
 | `rate_limited` | `429` | With `retryAfter` and `scope`: `device` or `global` (creating), `member` (everything else). | Try later. |
-| `groups_disabled` | `503` | The kill switch is off. | Say groups are off right now. |
+| `groups_disabled` | `503` | The kill switch is off. Never for a delete. | Say groups are off right now. |
 | `bad_request` | `400` | Malformed body. | A bug: don't retry. |
 | `server_error` | `500` | Anything else. | Try later. |
 
@@ -492,8 +492,9 @@ new members per device, `GROUPS_CREATE_GLOBAL_DAILY_LIMIT` (500) across all devi
 `GROUPS_MEMBER_DAILY_LIMIT` (1,000) requests per member. Deleting isn't limited.
 
 **Kill switch:** groups answer only when `GROUPS_ENABLED` is exactly `true`. Off, they answer
-`groups_disabled` before touching Redis or Postgres, deletes included. It's separate from
-`COACH_ENABLED`: neither affects the other.
+`groups_disabled` before touching Redis or Postgres. The one exception is
+`DELETE /api/groups/members/me`, which always works, so people can delete their data while groups
+are paused. The switch is separate from `COACH_ENABLED`: neither affects the other.
 
 ### A member and an attest key are never together
 
@@ -809,7 +810,7 @@ Groups lines (`groups.members.create`, `groups.me.update`, `groups.me.delete`) h
 route, status, latency, error code and reason. For `server_error` the reason is a Postgres or
 Node error code (`42P01`, `ECONNREFUSED`), `config` or `unexpected`, never the error's message.
 
-**Never logged:** a group member's name, secret or id, an attested key's hash on a groups line, request or response bodies, the week context, turns, reply text, a
+**Never logged:** a group member's name, secret, id or appeal code, an attested key's hash on a groups line, request or response bodies, the week context, turns, reply text, a
 meal's text or photo, an estimate's items, its `requestId`, the raw key id, attestation or assertion bytes, challenges, the bypass token, signed transactions
 or transaction ids, or upstream error messages (they can quote a request). `test/reply.test.ts` and
 `test/food-estimate.test.ts` check a request's secrets don't appear in its log line.

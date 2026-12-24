@@ -100,9 +100,11 @@ create index reports_group_id on reports (group_id);
 create index reports_handled_on on reports (handled_on);
 
 -- Banned secrets, for a year. The member and everything of theirs is deleted;
--- this is all that's kept, so it can't say who they were.
+-- this is all that's kept, so it can't say who they were. The reason is for
+-- answering an appeal, found by its code (src/groups/auth.ts, appealCode).
 create table bans (
   secret_hash bytea primary key check (octet_length(secret_hash) = 32),
-  banned_on date not null
+  banned_on date not null,
+  reason text not null check (reason in ('offensive_name', 'impersonation', 'bothering_me', 'other'))
 );
 create index bans_banned_on on bans (banned_on);

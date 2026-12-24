@@ -21,7 +21,23 @@ export const hashSecret = (secret: string): Uint8Array => sha256(utf8(secret));
 const NO_MEMBER = new Uint8Array(32);
 
 export type MemberAuthFailure = "missing_headers" | "bad_headers" | "credentials" | "banned";
-export type MemberAuthResult = { ok: true; memberId: string } | { ok: false; code: ErrorCode; reason: MemberAuthFailure };
+export type MemberAuthResult = { ok: true; memberId: string } | { ok: false; code: ErrorCode; reason: MemberAuthFailure; appealCode?: string };
+
+/** Crockford's base 32: no I, L, O or U, so a code survives being read out. */
+const APPEAL_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+/**
+ * The code a banned person quotes in an email, like `K7QM-2XRD`: the first 40
+ * bits of their secret's hash. The secret can't be worked out from it, and two
+ * bans sharing one is about a one in a trillion chance.
+ */
+export function appealCode(secretHash: Uint8Array): string {
+  let bits = 0n;
+  for (const byte of secretHash.subarray(0, 5)) bits = (bits << 8n) | BigInt(byte);
+  let code = "";
+  for (let shift = 35n; shift >= 0n; shift -= 5n) code += APPEAL_ALPHABET[Number((bits >> shift) & 31n)];
+  return `${code.slice(0, 4)}-${code.slice(4)}`;
+}
 
 const failed = (reason: Exclude<MemberAuthFailure, "banned">): MemberAuthResult => ({
   ok: false,
@@ -48,7 +64,9 @@ export async function authenticateMember(request: Request, deps: Deps): Promise<
   const matches = timingSafeEqual(given, stored ?? NO_MEMBER);
   if (stored === null || !matches) {
     // A ban deletes the member, so a banned secret always ends up here.
-    if (await isBanned(db, given, deps.now())) return { ok: false, code: "member_banned", reason: "banned" };
+    if (await isBanned(db, given, deps.now())) {
+      return { ok: false, code: "member_banned", reason: "banned", appealCode: appealCode(given) };
+    }
     return failed("credentials");
   }
   await markSeen(db, memberId, deps.now());

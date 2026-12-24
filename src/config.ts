@@ -57,7 +57,10 @@ export interface Config {
    * `APPLE_IAP_ISSUER_ID` are. Without it the recheck is skipped.
    */
   inAppPurchaseKey: { privateKey: string; keyId: string; issuerId: string } | undefined;
-  /** `GROUPS_ENABLED === "true"`. Groups' own switch: `coachEnabled` doesn't touch it, nor it the coach. */
+  /**
+   * `GROUPS_ENABLED === "true"`. Groups' own switch: `coachEnabled` doesn't
+   * touch it, nor it the coach. Deleting a member works even when it's off.
+   */
   groupsEnabled: boolean;
   /** The groups Postgres (`GROUPS_DATABASE_URL`). Only the groups endpoints use it. */
   groupsDatabaseUrl: string | undefined;
