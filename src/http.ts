@@ -1,6 +1,6 @@
 /**
  * The wire contract's shared pieces: error codes, their HTTP statuses, SSE
- * framing, and the JSON shape the attest and food endpoints use. README.md, "API
+ * framing, and the JSON shape the attest, food and groups endpoints use. README.md, "API
  * contract", documents all of it for the app (steady#150, steady#151).
  */
 
@@ -14,6 +14,9 @@ export const ERROR_CODES = [
   "coach_disabled",
   "not_subscribed",
   "device_limit",
+  "groups_disabled",
+  "member_auth_failed",
+  "invalid_name",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -28,6 +31,9 @@ export const HTTP_STATUS: Record<ErrorCode, number> = {
   coach_disabled: 503,
   not_subscribed: 402, // no verified subscription: the app shows the paywall
   device_limit: 403, // the subscription is in use on too many devices
+  groups_disabled: 503,
+  member_auth_failed: 401, // no such member, or not their secret: the app joins again
+  invalid_name: 422, // the person can fix it: the app asks for another name
 };
 
 export type StopReason = "end_turn" | "max_tokens";

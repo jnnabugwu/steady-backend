@@ -7,8 +7,15 @@
  * message (those can quote a request).
  */
 
+/**
+ * The groups endpoints. Their lines never carry a name, a secret or a member
+ * id, and never `key`: the coach's lines have it, and the two together would
+ * tie coach use to a named person (`GroupsLogFields` in handlers/groups.ts).
+ */
+export type GroupsRoute = "groups.members.create" | "groups.me.update" | "groups.me.delete";
+
 export interface LogEntry {
-  route: "attest.challenge" | "attest.register" | "coach.reply" | "food.estimate";
+  route: "attest.challenge" | "attest.register" | "coach.reply" | "food.estimate" | GroupsRoute;
   status: number;
   latencyMs: number;
   /** The error code sent to the app, if any. */
@@ -17,7 +24,7 @@ export interface LogEntry {
   reason?: string;
   /** The coach's session kind, or the food estimate's: `photo` or `described`. */
   kind?: string;
-  /** `shortHash` of the key id, or `dev-bypass`. */
+  /** `shortHash` of the key id, or `dev-bypass`. Never on a groups line. */
   key?: string;
   stopReason?: string | null;
   refusalCategory?: string | null;
