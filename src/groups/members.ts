@@ -30,9 +30,18 @@ export async function markSeen(db: Queryable, id: string, now: Date): Promise<vo
   await db.query("update members set last_seen_on = $2 where id = $1 and last_seen_on < $2", [id, dayOf(now)]);
 }
 
-/** `false` if the member no longer exists. */
+/** Whether this secret was banned in the last year. */
+export async function isBanned(db: Queryable, secretHash: Uint8Array, now: Date): Promise<boolean> {
+  const { rowCount } = await db.query(
+    "select 1 from bans where secret_hash = $1 and banned_on > $2::date - interval '1 year'",
+    [Buffer.from(secretHash), dayOf(now)],
+  );
+  return rowCount === 1;
+}
+
+/** Also ends a name reset: they've chosen another. `false` if the member no longer exists. */
 export async function renameMember(db: Queryable, id: string, name: string): Promise<boolean> {
-  return (await db.query("update members set name = $2 where id = $1", [id, name])).rowCount === 1;
+  return (await db.query("update members set name = $2, name_reset = false where id = $1", [id, name])).rowCount === 1;
 }
 
 /**

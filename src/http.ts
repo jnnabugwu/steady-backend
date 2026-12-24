@@ -16,6 +16,7 @@ export const ERROR_CODES = [
   "device_limit",
   "groups_disabled",
   "member_auth_failed",
+  "member_banned",
   "invalid_name",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -33,6 +34,7 @@ export const HTTP_STATUS: Record<ErrorCode, number> = {
   device_limit: 403, // the subscription is in use on too many devices
   groups_disabled: 503,
   member_auth_failed: 401, // no such member, or not their secret: the app joins again
+  member_banned: 403, // a secret banned in the last year: the app keeps it and offers no way back in
   invalid_name: 422, // the person can fix it: the app asks for another name
 };
 

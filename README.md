@@ -448,8 +448,8 @@ Production deployments are public; App Attest is what protects them.
 ## Groups
 
 Decision: steady `docs/technical_decisions.md`, "Groups: a few friends, a small server, no
-sign-up". So far there are members and their secrets; the tables for groups, invites, stones,
-waves and reports exist, and their endpoints come next (#26, #27).
+sign-up", and "Groups: privacy, reports and bans". So far there are members and their secrets; the tables for groups, invites, stones,
+waves, reports and bans exist, and their endpoints come next (#26, #27).
 
 ### Members
 
@@ -467,7 +467,9 @@ A member is a name, a random id and a 256-bit secret. There's no email, password
   Every groups endpoint except creating a member uses them, and none of those need App Attest.
 - **Delete** removes the member's name, memberships, stones, and the waves they sent and
   received. A group they ran passes to its longest-standing member, or is deleted if it's empty.
-  A report they sent stays, without saying who sent it.
+  A report they sent stays, without saying who sent it. Reports about them go.
+- **A ban** deletes the member the same way and keeps only their secret's SHA-256 and the day, for
+  a year. The check is here; the command that bans someone comes with #27.
 - **Name rules:** trimmed, 1 to 24 Unicode code points, something visible, no control or
   invisible formatting characters, and not on a short list of blocked words
   (`src/groups/name.ts`).
@@ -478,6 +480,7 @@ Errors are `{"error": {"code": "..."}}`:
 |---|---|---|---|
 | `invalid_name` | `422` | The name breaks a rule above. | Ask for another name. |
 | `member_auth_failed` | `401` | Headers missing or malformed, a wrong secret, or a member who never existed or was deleted. Always the same answer. | Join again as a new member. |
+| `member_banned` | `403` | This secret was banned from groups in the last year. | Keep the secret, say they can't use groups, and don't offer to create or join one. |
 | `attestation_failed` | `401` | Creating a member only: as for the coach. | Re-attest once, then retry once. |
 | `rate_limited` | `429` | With `retryAfter` and `scope`: `device` or `global` (creating), `member` (everything else). | Try later. |
 | `groups_disabled` | `503` | The kill switch is off. | Say groups are off right now. |

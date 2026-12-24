@@ -30,7 +30,7 @@ describe.skipIf(skipWithoutPostgres)("groups members (Postgres)", () => {
   });
   afterAll(() => pg?.drop());
   beforeEach(async () => {
-    await pg.db.query("truncate members, groups, memberships, invites, stones, waves, reports");
+    await pg.db.query("truncate members, groups, memberships, invites, stones, waves, reports, bans");
   });
 
   const depsWith = (env: Record<string, string> = {}): TestDeps =>
@@ -201,6 +201,29 @@ describe.skipIf(skipWithoutPostgres)("groups members (Postgres)", () => {
       expect(rows).toEqual([{ name: "Maya" }, { name: "Sam" }]);
     });
 
+    test("a banned secret gets its own answer for a year, whatever id comes with it", async () => {
+      const deps = depsWith();
+      const [maya, sam] = [await join(deps, "Maya"), await join(deps, "Sam")];
+      await pg.db.query("insert into bans select secret_hash, '2026-11-02' from members where id = $1", [maya.memberId]);
+      await deleteMember(pg.db, maya.memberId);
+
+      for (const headers of [headersOf(maya), headersOf({ ...sam, secret: maya.secret })]) {
+        for (const response of [await rename(deps, headers), await remove(deps, headers)]) {
+          expect(response.status).toBe(403);
+          expect(await response.json()).toEqual({ error: { code: "member_banned" } });
+        }
+      }
+      expect(deps.logs.at(-1)).toMatchObject({ status: 403, code: "member_banned", reason: "banned" });
+      // The banned id alone says nothing about a ban, and nobody else is affected.
+      expect((await rename(deps, headersOf({ ...maya, secret: "A".repeat(43) }))).status).toBe(401);
+      expect((await rename(deps, headersOf(sam))).status).toBe(204);
+
+      deps.clock.now = new Date("2027-11-01T12:00:00Z");
+      expect((await rename(deps, headersOf(maya))).status).toBe(403);
+      deps.clock.now = new Date("2027-11-02T12:00:00Z");
+      expect((await rename(deps, headersOf(maya))).status).toBe(401);
+    });
+
     test("the stored hash doesn't work as the secret", async () => {
       const deps = depsWith();
       const maya = await join(deps);
@@ -242,6 +265,17 @@ describe.skipIf(skipWithoutPostgres)("groups members (Postgres)", () => {
     expect(rows).toEqual([{ name: "Mina" }, { name: "Sam" }]);
   });
 
+  test("choosing a new name ends a reset; a refused one doesn't", async () => {
+    const deps = depsWith();
+    const maya = await join(deps);
+    await pg.db.query("update members set name = 'Friend', name_reset = true");
+    const state = async () => (await pg.db.query("select name, name_reset from members")).rows[0] as unknown;
+    await rename(deps, headersOf(maya), '{"name":"fuck"}');
+    expect(await state()).toEqual({ name: "Friend", name_reset: true });
+    await rename(deps, headersOf(maya), '{"name":"Mina"}');
+    expect(await state()).toEqual({ name: "Mina", name_reset: false });
+  });
+
   describe("DELETE", () => {
     test("removes the member and everything of theirs, and nobody else's", async () => {
       const deps = depsWith();
@@ -250,7 +284,7 @@ describe.skipIf(skipWithoutPostgres)("groups members (Postgres)", () => {
       await makeGroup(...ids);
       await pg.db.query("insert into stones select unnest($1::uuid[]), '2026-11-01', 'logged'", [ids]);
       await pg.db.query("insert into waves values ($1, $2, '2026-11-01'), ($2, $1, '2026-11-01'), ($2, $3, '2026-11-01')", ids);
-      await pg.db.query("insert into reports (reporter_id, member_id) values ($1, $2), ($2, $1)", ids.slice(0, 2));
+      await pg.db.query("insert into reports (reporter_id, member_id, reason, reported_name) values ($1, $2, 'other', 'Sam'), ($2, $1, 'other', 'Maya')", ids.slice(0, 2));
 
       expect((await remove(deps, headersOf(maya))).status).toBe(204);
       expect(await count("members")).toBe(2);
@@ -399,13 +433,14 @@ describe.skipIf(skipWithoutPostgres)("groups members (Postgres)", () => {
          from information_schema.columns where table_schema = 'public' group by table_name`,
       );
       expect(Object.fromEntries(rows.map(({ name, columns }) => [name, columns]))).toEqual({
-        members: "id name secret_hash created_on last_seen_on",
-        groups: "id name owner_id created_at",
+        members: "id name secret_hash name_reset created_on last_seen_on",
+        groups: "id name owner_id name_reset created_at",
         memberships: "group_id member_id joined_at",
         invites: "group_id code_hash created_at expires_at",
         stones: "member_id day state",
-        waves: "from_member_id to_member_id day created_at",
-        reports: "id reporter_id member_id group_id created_at",
+        waves: "from_member_id to_member_id day",
+        reports: "id reporter_id member_id group_id reason reported_name created_at handled_on",
+        bans: "secret_hash banned_on",
         schema_migrations: "name applied_at",
       });
     });
@@ -423,7 +458,7 @@ describe.skipIf(skipWithoutPostgres)("groups members (Postgres)", () => {
       }
     });
 
-    test("refuses a skipped stone, a second wave in a day, a wave to yourself and a group run by an outsider", async () => {
+    test("refuses a skipped stone, a report reason not on the list, a second wave in a day, a wave to yourself and a group run by an outsider", async () => {
       const deps = depsWith();
       const [maya, sam] = [(await join(deps, "Maya")).memberId, (await join(deps, "Sam")).memberId];
       await expect(pg.db.query("insert into stones values ($1, '2026-11-01', 'skipped')", [maya])).rejects.toMatchObject({ code: "23514" });
@@ -431,6 +466,9 @@ describe.skipIf(skipWithoutPostgres)("groups members (Postgres)", () => {
       await pg.db.query(wave, [maya, sam]);
       await expect(pg.db.query(wave, [maya, sam])).rejects.toMatchObject({ code: "23505" });
       await expect(pg.db.query(wave, [maya, maya])).rejects.toMatchObject({ code: "23514" });
+      const report = "insert into reports (member_id, reason, reported_name) values ($1, $2, 'Maya')";
+      await pg.db.query(report, [maya, "impersonation"]);
+      await expect(pg.db.query(report, [maya, "free text"])).rejects.toMatchObject({ code: "23514" });
       const group = await makeGroup(maya);
       await expect(pg.db.query("update groups set owner_id = $1 where id = $2", [sam, group])).rejects.toMatchObject({ code: "23503" });
     });

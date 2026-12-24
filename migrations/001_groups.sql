@@ -1,4 +1,5 @@
--- Groups (steady docs/technical_decisions.md, "Groups"; steady-backend#25).
+-- Groups (steady docs/technical_decisions.md, "Groups" and "Groups: privacy,
+-- reports and bans"; steady-backend#25).
 --
 -- No table here may hold an App Attest key id, or any hash of one: the coach
 -- uses the same key, and a row with both would tie coach use to a named
@@ -13,6 +14,8 @@ create table members (
   name text not null check (char_length(name) between 1 and 24),
   -- SHA-256 of the member's secret. The secret itself is never stored.
   secret_hash bytea not null check (octet_length(secret_hash) = 32),
+  -- The name was changed after a report, and they haven't chosen another yet.
+  name_reset boolean not null default false,
   -- Days, not times: clean-up needs no more, and an exact time could be
   -- matched against the coach's logs.
   created_on date not null,
@@ -25,6 +28,8 @@ create table groups (
   name text not null check (char_length(name) between 1 and 40),
   -- Whoever runs the group. Always one of its members (the key below).
   owner_id uuid not null,
+  -- As for members.
+  name_reset boolean not null default false,
   created_at timestamptz not null default now()
 );
 create index groups_owner_id on groups (owner_id);
@@ -68,7 +73,6 @@ create table waves (
   from_member_id uuid not null references members on delete cascade,
   to_member_id uuid not null references members on delete cascade,
   day date not null,
-  created_at timestamptz not null default now(),
   primary key (from_member_id, to_member_id, day),
   check (from_member_id <> to_member_id)
 );
@@ -82,9 +86,23 @@ create table reports (
   reporter_id uuid references members on delete set null,
   member_id uuid references members on delete cascade,
   group_id uuid references groups on delete cascade,
+  reason text not null check (reason in ('offensive_name', 'impersonation', 'bothering_me', 'other')),
+  -- The name as it was: it can change before anyone looks.
+  reported_name text not null,
   created_at timestamptz not null default now(),
+  -- Deleted 30 days after this. Null until someone has dealt with it.
+  handled_on date,
   check (num_nonnulls(member_id, group_id) = 1)
 );
 create index reports_reporter_id on reports (reporter_id);
 create index reports_member_id on reports (member_id);
 create index reports_group_id on reports (group_id);
+create index reports_handled_on on reports (handled_on);
+
+-- Banned secrets, for a year. The member and everything of theirs is deleted;
+-- this is all that's kept, so it can't say who they were.
+create table bans (
+  secret_hash bytea primary key check (octet_length(secret_hash) = 32),
+  banned_on date not null
+);
+create index bans_banned_on on bans (banned_on);

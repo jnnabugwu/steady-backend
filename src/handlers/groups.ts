@@ -100,7 +100,7 @@ export function handleCreateMember(request: Request, deps: Deps): Promise<Respon
 export function handleRenameMember(request: Request, deps: Deps): Promise<Response> {
   return groupsRequest("groups.me.update", deps, async (reject) => {
     const auth = await authenticateMember(request, deps);
-    if (!auth.ok) return reject("member_auth_failed", auth.reason);
+    if (!auth.ok) return reject(auth.code, auth.reason);
     const limit = await checkMemberLimit(deps.store(), auth.memberId, deps.config, deps.now());
     if (!limit.ok) return reject("rate_limited", limit.scope, limit);
     const body = await readBody(request, MAX_BODY_BYTES);
@@ -123,7 +123,7 @@ export function handleRenameMember(request: Request, deps: Deps): Promise<Respon
 export function handleDeleteMember(request: Request, deps: Deps): Promise<Response> {
   return groupsRequest("groups.me.delete", deps, async (reject) => {
     const auth = await authenticateMember(request, deps);
-    if (!auth.ok) return reject("member_auth_failed", auth.reason);
+    if (!auth.ok) return reject(auth.code, auth.reason);
     if (!(await deleteMember(deps.groupsDb(), auth.memberId))) return reject("member_auth_failed", "credentials");
     return noContent();
   });
