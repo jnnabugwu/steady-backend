@@ -18,6 +18,9 @@ npm run lint && npm run typecheck && npm test   # what CI runs; run all three be
 npx vitest run test/reply.test.ts               # one file
 ```
 
+The groups tests need a real Postgres: set `GROUPS_TEST_DATABASE_URL` (README, "Tests and CI").
+Without it `npm test` skips them locally, so a pass doesn't cover Groups.
+
 These cost money or need secrets, so run them only when asked: `npm run eval`,
 `npm run eval:food`, `npm run smoke`.
 
@@ -31,6 +34,7 @@ These cost money or need secrets, so run them only when asked: `npm run eval`,
 - `src/auth.ts`, `src/attest/`, `src/subscription/`: who may call.
 - `src/store/`: Redis behind `ProxyStore` (`upstash.ts`, and `memory.ts` for tests).
 - `src/coach/`, `src/food/`: the instructions and request checks.
+- `src/groups/`, `migrations/`: Groups and its Postgres schema (from #30).
 - `src/http.ts`: error codes and response shapes. `src/log.ts`: what may be logged.
 
 ## Rules
@@ -69,6 +73,8 @@ small server, no sign-up". Read it before any Groups work. The parts easiest to 
 
 - One PR per issue. Branch off `main`; never commit to it, and never merge unless Jordan asks.
   Merging to `main` deploys to Production.
+- Deploying doesn't run migrations. Run `npm run db:migrate` on a database before merging code that
+  needs it, and never edit a migration that has been applied to a real one.
 - Review comments from cubic get fixed or answered before a merge.
 - In a cloud session `gh pr` and `gh issue` may fail, because GraphQL is blocked there. Use
   `gh api repos/jnnabugwu/steady-backend/issues/25` and the like.
