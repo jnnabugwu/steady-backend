@@ -136,12 +136,17 @@ sends instruction or prompt text.
     { "role": "coach",  "text": "..." },
     { "role": "app",    "topic": "logging" | "steps" | "cravings" | "nextWeek" }  // weekly only
   ],
+  "voice": "coach" | "charles",               // optional; absent is "coach"
   "subscription": {                           // optional; see "Subscription check"
     "store": "app_store",
     "signedTransaction": "<Transaction.jwsRepresentation, at most 16,384 characters>"
   }
 }
 ```
+
+`voice` picks who the coach speaks as. App versions that say "Talk to Charles" send
+`charles`; older ones leave it out and get the coach they have now. The rules are the same,
+and a summary ignores it.
 
 `appTransaction` (optional) sits beside it ([TestFlight and App Review](#testflight-and-app-review)).
 

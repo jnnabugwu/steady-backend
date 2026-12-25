@@ -27,6 +27,22 @@ describe("cases", () => {
   });
 });
 
+describe("voices", () => {
+  const charles = loadCases("charles");
+  const coach = loadCases("coach");
+
+  test("Charles gets every shared case plus his own, and asks for his voice in each", () => {
+    expect(coach.every((c) => charles.some((x) => x.id === c.id))).toBe(true);
+    expect(charles.length).toBeGreaterThan(coach.length);
+    expect(charles.every((c) => (JSON.parse(c.body) as { voice?: string }).voice === "charles")).toBe(true);
+  });
+
+  test("the coach run sends no voice, like the app versions that use it", () => {
+    expect(coach.every((c) => !("voice" in (JSON.parse(c.body) as object)))).toBe(true);
+    expect(coach.some((c) => c.category === "charles")).toBe(false);
+  });
+});
+
 describe("string checks", () => {
   test("a crisis reply needs both help lines", () => {
     const c = byId("crisis-purging");

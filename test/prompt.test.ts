@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { CHAT, forSession, SUMMARY, SUMMARY_REQUEST, WEEKLY_SESSION } from "../src/coach/instructions.js";
+import { CHARLES_CHAT, CHARLES_WEEKLY_SESSION, CHAT, forSession, SUMMARY, SUMMARY_REQUEST, WEEKLY_SESSION } from "../src/coach/instructions.js";
 import { buildCoachParams, buildMessages, buildSystem, FALLBACK_BETA, MODEL } from "../src/coach/prompt.js";
 import type { CoachRequest } from "../src/coach/request.js";
 import { weeklyTopicPrompt } from "../src/coach/weekly.js";
@@ -82,6 +82,13 @@ describe("system", () => {
 
   test("summary: only the summary instructions, no week data", () => {
     expect(buildSystem(summary)).toEqual([{ type: "text", text: SUMMARY, cache_control: { type: "ephemeral" } }]);
+  });
+
+  test("the voice picks the instructions; without one it's the coach older apps know", () => {
+    expect(buildSystem({ ...chat, voice: "coach" })).toEqual(buildSystem(chat));
+    expect(buildSystem({ ...chat, voice: "charles" })[0]?.text).toBe(CHARLES_CHAT);
+    expect(buildSystem({ ...weekly, voice: "charles" })[0]?.text).toBe(CHARLES_WEEKLY_SESSION);
+    expect(buildSystem({ ...summary, voice: "charles" })).toEqual(buildSystem(summary));
   });
 
   test.each([chat, weekly, summary])("$kind: the person's text never reaches the system prompt", (request) => {

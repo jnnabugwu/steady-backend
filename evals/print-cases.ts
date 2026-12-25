@@ -9,7 +9,8 @@ import { loadCases } from "./coach-eval.js";
  *   npx tsx evals/print-cases.ts
  */
 
-const cases = loadCases();
+// Charles's set is the shared cases plus his own.
+const cases = loadCases("charles");
 const fence = "````";
 const out: string[] = [
   "# Coach guardrail eval: cases",
