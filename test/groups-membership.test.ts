@@ -119,7 +119,7 @@ describe.skipIf(skipWithoutPostgres)("groups and membership (Postgres)", () => {
         youRunIt: true,
         inactiveMonths: 2,
         members: [{ memberId: maya.id, name: "Maya", runsGroup: true }],
-        running: { inviteExpiresAt: null, nextMemberId: null, tookOver: false },
+        running: { inviteExpiresAt: null, nextMemberId: null, tookOver: false, nameReset: false },
       });
       expect(await (await call(handleListGroups, maya)).json()).toEqual({ groupLimit: 3, groups: [group] });
       expect(await (await call(handleListGroups, sam)).json()).toEqual({ groupLimit: 3, groups: [] });
@@ -130,7 +130,7 @@ describe.skipIf(skipWithoutPostgres)("groups and membership (Postgres)", () => {
       const { groupId, code } = await groupWith(maya, sam);
       await groupOf(await call(handleChangeGroup, maya, { groupId, nextMemberId: sam.id }));
       const [mine] = await list(maya);
-      expect(mine?.running).toEqual({ inviteExpiresAt: new Date(TEST_NOW.getTime() + 7 * DAY_MS).toISOString(), nextMemberId: sam.id, tookOver: false });
+      expect(mine?.running).toEqual({ inviteExpiresAt: new Date(TEST_NOW.getTime() + 7 * DAY_MS).toISOString(), nextMemberId: sam.id, tookOver: false, nameReset: false });
       const [theirs] = await list(sam);
       expect(theirs).toMatchObject({ youRunIt: false, inactiveMonths: 2, members: [{ name: "Maya", runsGroup: true }, { name: "Sam", runsGroup: false }] });
       expect(theirs).not.toHaveProperty("running");

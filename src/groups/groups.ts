@@ -20,8 +20,8 @@ export interface GroupView {
   inactiveMonths: number;
   /** Longest-standing first. */
   members: { memberId: MemberId; name: string; runsGroup: boolean }[];
-  /** Only for whoever runs it: when the invite stops working (never its code), who takes over, and whether to tell them they run it now. */
-  running?: { inviteExpiresAt: string | null; nextMemberId: MemberId | null; tookOver: boolean };
+  /** Only for whoever runs it: when the invite stops working (never its code), who takes over, whether to tell them they run it now, and whether its name was changed after a report. */
+  running?: { inviteExpiresAt: string | null; nextMemberId: MemberId | null; tookOver: boolean; nameReset: boolean };
 }
 
 /** Why a change was refused. */
@@ -39,10 +39,11 @@ export async function listGroups(db: Queryable, memberId: MemberId, now: Date, g
     inactive_months: number;
     next_owner_id: MemberId | null;
     handed_over: boolean;
+    name_reset: boolean;
     expires_at: Date | null;
     members: { id: MemberId; name: string }[];
   }>(
-    `select g.id, g.name, g.owner_id, g.inactive_months, g.next_owner_id, g.handed_over, i.expires_at,
+    `select g.id, g.name, g.owner_id, g.inactive_months, g.next_owner_id, g.handed_over, g.name_reset, i.expires_at,
        (select json_agg(json_build_object('id', m.id, 'name', m.name) order by t.joined_at, m.id)
         from memberships t join members m on m.id = t.member_id where t.group_id = g.id) as members
      from memberships mine
@@ -59,7 +60,7 @@ export async function listGroups(db: Queryable, memberId: MemberId, now: Date, g
     inactiveMonths: row.inactive_months,
     members: row.members.map(({ id, name }) => ({ memberId: id, name, runsGroup: id === row.owner_id })),
     ...(row.owner_id === memberId
-      ? { running: { inviteExpiresAt: row.expires_at?.toISOString() ?? null, nextMemberId: row.next_owner_id, tookOver: row.handed_over } }
+      ? { running: { inviteExpiresAt: row.expires_at?.toISOString() ?? null, nextMemberId: row.next_owner_id, tookOver: row.handed_over, nameReset: row.name_reset } }
       : {}),
   }));
 }

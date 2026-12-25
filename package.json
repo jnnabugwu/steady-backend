@@ -14,6 +14,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "db:migrate": "tsx scripts/migrate.ts",
+    "reports": "tsx scripts/reports.ts",
     "smoke": "tsx scripts/smoke.ts",
     "try:groups": "GROUPS_TEST_DATABASE_URL=${GROUPS_TEST_DATABASE_URL:-postgres://localhost/postgres} tsx scripts/try-groups.ts",
     "eval": "tsx evals/run-eval.mjs",

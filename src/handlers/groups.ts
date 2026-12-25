@@ -22,7 +22,7 @@ import {
 import { GroupId, MemberId } from "../groups/ids.js";
 import { hashAddress, hashInviteCode, readInviteCode } from "../groups/invites.js";
 import { groupLimit, INACTIVE_MONTHS } from "../groups/limits.js";
-import { createMember, deleteMember, renameMember } from "../groups/members.js";
+import { createMember, deleteMember, renameMember, wasNameReset } from "../groups/members.js";
 import { checkName, GROUP_NAME_MAX } from "../groups/name.js";
 import { createReport, REPORT_REASONS, tellNotifier, type ReportTarget } from "../groups/reports.js";
 import { readWeek, replaceWeek, STONE_STATES } from "../groups/stones.js";
@@ -227,14 +227,19 @@ function inviteKey(deps: GroupsDeps): string {
 /**
  * `GET /api/groups`: the groups you're in, and how many you can be in. Also
  * `leftGroups`, if you were taken out of any for being away and the app hasn't
- * said so yet.
+ * said so yet, and `nameReset` if your name was changed after a report.
  */
 export function handleListGroups(request: Request, deps: GroupsDeps): Promise<Response> {
   return memberRequest("groups.list", request, deps, null, async (memberId) => {
     const db = deps.groupsDb();
     const groups = await listGroups(db, memberId, deps.now());
     const leftGroups = await listLeftGroups(db, memberId);
-    return jsonResponse(200, { groupLimit: groupLimit(), groups, ...(leftGroups.length === 0 ? {} : { leftGroups }) });
+    return jsonResponse(200, {
+      groupLimit: groupLimit(),
+      groups,
+      ...(leftGroups.length === 0 ? {} : { leftGroups }),
+      ...((await wasNameReset(db, memberId)) ? { nameReset: true } : {}),
+    });
   });
 }
 
