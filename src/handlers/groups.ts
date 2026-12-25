@@ -1,15 +1,28 @@
 import { z } from "zod";
 import { toBase64Url } from "../attest/bytes.js";
 import { authenticateReply } from "../auth.js";
-import { ConfigError } from "../config.js";
+import { ConfigError, GROUPS_INVITE_KEY_MIN_LENGTH } from "../config.js";
 import type { Deps } from "../deps.js";
 import { authenticateMember, hashSecret, type MemberAuthResult } from "../groups/auth.js";
 import { errorCode } from "../groups/db.js";
+import {
+  changeGroup,
+  createGroup,
+  createInvite,
+  joinGroup,
+  leaveGroup,
+  listGroups,
+  removeFromGroup,
+  turnOffInvite,
+  type Refusal,
+} from "../groups/groups.js";
+import { hashAddress, hashInviteCode, readInviteCode } from "../groups/invites.js";
+import { groupLimit, INACTIVE_MONTHS } from "../groups/limits.js";
 import { createMember, deleteMember, renameMember } from "../groups/members.js";
-import { checkName } from "../groups/name.js";
+import { checkName, GROUP_NAME_MAX } from "../groups/name.js";
 import { HTTP_STATUS, jsonError, jsonResponse, readBody, type ErrorCode } from "../http.js";
 import type { GroupsRoute, LogEntry } from "../log.js";
-import { checkMemberCreateLimits, checkMemberLimit, refundCounts, type LimitResult } from "../rate-limit.js";
+import { checkJoinLimits, checkMemberCreateLimits, checkMemberLimit, refundCounts, utcDay, type LimitResult } from "../rate-limit.js";
 
 /** A name in JSON, with room for escapes. */
 const MAX_BODY_BYTES = 2 * 1024;
@@ -139,3 +152,157 @@ export function handleDeleteMember(request: Request, deps: Deps): Promise<Respon
 }
 
 const noContent = () => new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+
+/** Ids in a body: a UUID in any case, kept in lower case as Postgres gives them back. */
+const Id = z.string().regex(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i).toLowerCase();
+const GroupBody = z.strictObject({ groupId: Id });
+const ChangeBody = z
+  .strictObject({
+    groupId: Id,
+    name: z.string().optional(),
+    inactiveMonths: z.literal(INACTIVE_MONTHS).optional(),
+    nextMemberId: Id.nullable().optional(),
+    tookOverSeen: z.literal(true).optional(),
+    confirmedLeaving: z.int().min(0).optional(),
+  });
+const InviteBody = z.strictObject({ groupId: Id, on: z.boolean() });
+const JoinBody = z.strictObject({ code: z.string() });
+const RemoveBody = z.strictObject({ groupId: Id, memberId: Id });
+
+/**
+ * Everything the endpoints for people already in groups share: who is asking,
+ * their daily limit, then the body. Ids and codes come in the body and never
+ * in the URL, because Vercel's own request logs keep URLs.
+ */
+function memberRequest<T>(
+  route: GroupsRoute,
+  request: Request,
+  deps: Deps,
+  schema: z.ZodType<T> | null,
+  handle: (memberId: string, body: T, reject: Reject) => Promise<Response>,
+): Promise<Response> {
+  return groupsRequest(route, deps, async (reject) => {
+    const auth = await authenticateMember(request, deps);
+    if (!auth.ok) return refuseMember(auth, reject);
+    const limit = await checkMemberLimit(deps.store(), auth.memberId, deps.config, deps.now());
+    if (!limit.ok) return reject("rate_limited", limit.scope, limit);
+    if (schema === null) return handle(auth.memberId, undefined as T, reject);
+    const body = await readBody(request, MAX_BODY_BYTES);
+    if (body === null) return reject("bad_request", "too_large");
+    let json: unknown;
+    try {
+      json = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
+    } catch {
+      return reject("bad_request", "json");
+    }
+    const parsed = schema.safeParse(json);
+    return parsed.success ? handle(auth.memberId, parsed.data, reject) : reject("bad_request", "schema");
+  });
+}
+
+/** An error with a number the app needs next to its code. */
+function rejectWith(code: ErrorCode, extra: Record<string, number>, reject: Reject): Response {
+  return jsonResponse(reject(code).status, { error: { code, ...extra } });
+}
+
+function refuseChange(code: Refusal, reject: Reject): Response {
+  // Deleted since the check, from another device.
+  if (code === "member_gone") return reject("member_auth_failed", "credentials");
+  if (code === "group_limit") return rejectWith(code, { groupLimit: groupLimit() }, reject);
+  return reject(code);
+}
+
+function inviteKey(deps: Deps): string {
+  const key = deps.config.groupsInviteKey;
+  if (key === undefined || key.length < GROUPS_INVITE_KEY_MIN_LENGTH) throw new ConfigError("GROUPS_INVITE_KEY is missing or too short");
+  return key;
+}
+
+/** `GET /api/groups`: the groups you're in, and how many you can be in. */
+export function handleListGroups(request: Request, deps: Deps): Promise<Response> {
+  return memberRequest("groups.list", request, deps, null, async (memberId) =>
+    jsonResponse(200, { groupLimit: groupLimit(), groups: await listGroups(deps.groupsDb(), memberId, deps.now()) }),
+  );
+}
+
+/** `POST /api/groups` with `{name}`: starts a group. `201` with it. */
+export function handleCreateGroup(request: Request, deps: Deps): Promise<Response> {
+  return memberRequest("groups.create", request, deps, NameBody, async (memberId, body, reject) => {
+    const checked = checkName(body.name, GROUP_NAME_MAX);
+    if (!checked.ok) return reject("invalid_name", checked.reason);
+    const result = await createGroup(deps.groupsDb(), memberId, checked.name, deps.now());
+    return result.ok ? jsonResponse(201, { group: result.group }) : refuseChange(result.code, reject);
+  });
+}
+
+/** `PATCH /api/groups` with `{groupId}` and what to change: only for whoever runs it. `200` with the group. */
+export function handleChangeGroup(request: Request, deps: Deps): Promise<Response> {
+  return memberRequest("groups.change", request, deps, ChangeBody, async (memberId, { groupId, ...changes }, reject) => {
+    if (changes.name !== undefined) {
+      const checked = checkName(changes.name, GROUP_NAME_MAX);
+      if (!checked.ok) return reject("invalid_name", checked.reason);
+      changes.name = checked.name;
+    }
+    const result = await changeGroup(deps.groupsDb(), memberId, groupId, changes, deps.now());
+    if (result.ok) return jsonResponse(200, { group: result.group });
+    if (result.code === "confirm_inactivity") return rejectWith(result.code, { wouldLeave: result.wouldLeave }, reject);
+    return refuseChange(result.code, reject);
+  });
+}
+
+/**
+ * `POST /api/groups/invite` with `{groupId, on}`: only for whoever runs it.
+ * `on: true` makes a new code, `201`, the only time it's sent, and the old one
+ * stops working. `on: false` turns it off, `204`.
+ */
+export function handleInvite(request: Request, deps: Deps): Promise<Response> {
+  return memberRequest("groups.invite", request, deps, InviteBody, async (memberId, { groupId, on }, reject) => {
+    if (!on) {
+      const off = await turnOffInvite(deps.groupsDb(), memberId, groupId);
+      return off.ok ? noContent() : refuseChange(off.code, reject);
+    }
+    const made = await createInvite(deps.groupsDb(), memberId, groupId, inviteKey(deps), (size) => deps.randomBytes(size), deps.now());
+    return made.ok ? jsonResponse(201, { code: made.code, expiresAt: made.expiresAt.toISOString() }) : refuseChange(made.code, reject);
+  });
+}
+
+/** `POST /api/groups/join` with `{code}`. `200` with the group, also when they're already in it. */
+export function handleJoinGroup(request: Request, deps: Deps): Promise<Response> {
+  return memberRequest("groups.join", request, deps, JoinBody, async (memberId, body, reject) => {
+    const key = inviteKey(deps);
+    const store = deps.store();
+    // Set by Vercel, which replaces whatever the caller sent.
+    const address = request.headers.get("x-real-ip") ?? "none";
+    const limit = await checkJoinLimits(store, memberId, hashAddress(key, address, utcDay(deps.now()).day), deps.config, deps.now());
+    if (!limit.ok) return reject("rate_limited", limit.scope, limit);
+
+    let wrongCode = false;
+    try {
+      const code = readInviteCode(body.code);
+      const result = code === null
+        ? { ok: false as const, code: "invite_invalid" as const }
+        : await joinGroup(deps.groupsDb(), memberId, hashInviteCode(key, code), deps.now());
+      wrongCode = !result.ok && result.code === "invite_invalid";
+      return result.ok ? jsonResponse(200, { group: result.group }) : refuseChange(result.code, reject);
+    } finally {
+      // Only wrong codes count. Best-effort, as for the coach.
+      if (!wrongCode) await refundCounts(store, limit.counted).catch(() => {});
+    }
+  });
+}
+
+/** `POST /api/groups/leave` with `{groupId}`. `204`. */
+export function handleLeaveGroup(request: Request, deps: Deps): Promise<Response> {
+  return memberRequest("groups.leave", request, deps, GroupBody, async (memberId, { groupId }, reject) => {
+    const result = await leaveGroup(deps.groupsDb(), memberId, groupId);
+    return result.ok ? noContent() : refuseChange(result.code, reject);
+  });
+}
+
+/** `POST /api/groups/remove` with `{groupId, memberId}`: only for whoever runs it. `204`. */
+export function handleRemoveFromGroup(request: Request, deps: Deps): Promise<Response> {
+  return memberRequest("groups.remove", request, deps, RemoveBody, async (ownerId, { groupId, memberId }, reject) => {
+    const result = await removeFromGroup(deps.groupsDb(), ownerId, groupId, memberId);
+    return result.ok ? noContent() : refuseChange(result.code, reject);
+  });
+}

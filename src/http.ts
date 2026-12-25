@@ -18,6 +18,13 @@ export const ERROR_CODES = [
   "member_auth_failed",
   "member_banned",
   "invalid_name",
+  "group_not_found",
+  "not_group_owner",
+  "member_not_in_group",
+  "group_limit",
+  "group_full",
+  "invite_invalid",
+  "confirm_inactivity",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -36,6 +43,13 @@ export const HTTP_STATUS: Record<ErrorCode, number> = {
   member_auth_failed: 401, // no such member, or not their secret: the app joins again
   member_banned: 403, // a secret banned in the last year: the app keeps it and offers no way back in
   invalid_name: 422, // the person can fix it: the app asks for another name
+  group_not_found: 404, // no such group, or they aren't in it: never says which
+  not_group_owner: 403, // only whoever runs the group can do this
+  member_not_in_group: 404, // the person to remove or pick has already gone
+  group_limit: 409, // they're in as many groups as they can be; comes with `groupLimit`
+  group_full: 409, // the code works, but there's no place left
+  invite_invalid: 404, // wrong, expired or turned off: never says which
+  confirm_inactivity: 409, // the shorter time takes people out; comes with `wouldLeave`
 };
 
 export type StopReason = "end_turn" | "max_tokens";

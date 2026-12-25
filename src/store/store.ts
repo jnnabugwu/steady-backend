@@ -4,7 +4,8 @@
  * counts, how many times each food estimate's `requestId` was taken (a
  * random id the app made, never anything from the meal), which attested
  * keys have used each subscription, and the groups endpoints' daily counts
- * (by attested key for new members, by member after that, never both). Production uses Upstash (`upstash.ts`); tests use `memory.ts`.
+ * (by attested key for new members, by member after that, never both, and by a
+ * scrambled address for wrong invite codes). Production uses Upstash (`upstash.ts`); tests use `memory.ts`.
  */
 
 /** An attested App Attest key. */
