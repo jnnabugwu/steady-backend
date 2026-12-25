@@ -1,5 +1,6 @@
 import { attachDatabasePool } from "@vercel/functions";
 import pg from "pg";
+import { errorCode } from "../failure.js";
 
 /**
  * The groups database (Postgres). Only the groups endpoints use it: the coach
@@ -34,12 +35,6 @@ export function createGroupsDb(connectionString: string): GroupsDb {
 /** Postgres cancelled the transaction so another could finish: safe to run again. */
 const RETRYABLE = new Set(["40001", "40P01"]);
 const MAX_ATTEMPTS = 3;
-
-/** The SQLSTATE (`23505`) or Node error code (`ECONNREFUSED`) of a failure, if it has one. */
-export function errorCode(error: unknown): string | undefined {
-  const code = (error as { code?: unknown } | null | undefined)?.code;
-  return typeof code === "string" && /^[A-Z0-9_]{1,40}$/.test(code) ? code : undefined;
-}
 
 /**
  * Runs `work` in one transaction. Everything it does is kept, or nothing is.

@@ -1,5 +1,7 @@
 import { authenticateReply } from "../auth.js";
 import type { FoodDeps } from "../deps.js";
+import { ConfigError } from "../config.js";
+import { failureReason } from "../failure.js";
 import { estimateFood, FOOD_MODEL, type FoodEstimateResult } from "../food/estimate.js";
 import { FOOD_MAX_BODY_BYTES, parseFoodRequest } from "../food/request.js";
 import { HTTP_STATUS, jsonError, jsonResponse, readBody, type ErrorCode } from "../http.js";
@@ -143,7 +145,7 @@ export async function handleFoodEstimate(request: Request, deps: FoodDeps): Prom
       const code: ErrorCode = timedOut || failure === "aborted" ? "upstream_unavailable" : failure;
       fields.upstreamError = describeUpstreamError(error);
       await refund();
-      return reject(code);
+      return reject(code, error instanceof ConfigError ? "config" : undefined);
     }
 
     Object.assign(fields, {
@@ -169,7 +171,7 @@ export async function handleFoodEstimate(request: Request, deps: FoodDeps): Prom
         await refund();
         return reject("server_error", "invalid_reply");
     }
-  } catch {
-    return reject("server_error");
+  } catch (error) {
+    return reject("server_error", failureReason(error));
   }
 }

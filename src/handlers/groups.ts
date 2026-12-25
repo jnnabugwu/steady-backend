@@ -4,7 +4,7 @@ import { authenticateReply } from "../auth.js";
 import { ConfigError, GROUPS_INVITE_KEY_MIN_LENGTH } from "../config.js";
 import type { GroupsDeps } from "../deps.js";
 import { authenticateMember, hashSecret, type MemberAuthResult } from "../groups/auth.js";
-import { errorCode } from "../groups/db.js";
+import { failureReason } from "../failure.js";
 import {
   changeGroup,
   createGroup,
@@ -53,8 +53,7 @@ async function groupsRequest(
   try {
     response = deps.config.groupsEnabled || evenWhenOff ? await handle(reject) : reject("groups_disabled");
   } catch (error) {
-    // The code only: a Postgres error's message and detail can quote a name.
-    response = reject("server_error", error instanceof ConfigError ? "config" : (errorCode(error) ?? "unexpected"));
+    response = reject("server_error", failureReason(error));
   }
   deps.log({ route, status: response.status, latencyMs: Date.now() - started, ...fields });
   return response;

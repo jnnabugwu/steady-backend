@@ -1,5 +1,5 @@
 import { Redis } from "@upstash/redis";
-import type { BindResult, CachedStatus, CounterResult, ProxyStore, StoredKey } from "./store.js";
+import { StoreError, type BindResult, type CachedStatus, type CounterResult, type ProxyStore, type StoredKey } from "./store.js";
 
 /**
  * Compare-and-set for an assertion counter: the new counter must be strictly
@@ -77,6 +77,15 @@ function fieldsOf(reply: unknown): Record<string, unknown> {
   return typeof reply === "object" && reply !== null ? (reply as Record<string, unknown>) : {};
 }
 
+/** Waits for Redis. Any failure is a `StoreError`, so the log can say the store is what broke. */
+const ask = async <T>(answer: Promise<T>): Promise<T> => {
+  try {
+    return await answer;
+  } catch (error) {
+    throw new StoreError(error);
+  }
+};
+
 /** `ProxyStore` on Upstash Redis, over its REST API. */
 export class UpstashStore implements ProxyStore {
   private readonly redis: Redis;
@@ -87,26 +96,28 @@ export class UpstashStore implements ProxyStore {
   }
 
   async putChallenge(challenge: string, ttlSeconds: number): Promise<void> {
-    await this.redis.set(challengeKey(challenge), "1", { ex: ttlSeconds });
+    await ask(this.redis.set(challengeKey(challenge), "1", { ex: ttlSeconds }));
   }
 
   async takeChallenge(challenge: string): Promise<boolean> {
-    return (await this.redis.getdel<string>(challengeKey(challenge))) !== null;
+    return (await ask(this.redis.getdel<string>(challengeKey(challenge)))) !== null;
   }
 
   async putKey(keyId: string, key: StoredKey, ttlSeconds: number): Promise<void> {
-    await this.redis
-      .multi()
-      .del(keyKey(keyId))
-      .hset(keyKey(keyId), { publicKey: key.publicKey, counter: String(key.counter) })
-      .expire(keyKey(keyId), ttlSeconds)
-      .exec();
+    await ask(
+      this.redis
+        .multi()
+        .del(keyKey(keyId))
+        .hset(keyKey(keyId), { publicKey: key.publicKey, counter: String(key.counter) })
+        .expire(keyKey(keyId), ttlSeconds)
+        .exec(),
+    );
   }
 
   async getKey(keyId: string): Promise<StoredKey | null> {
     // With automaticDeserialization off, HGETALL skips its own conversion too
     // and returns Redis's flat [field, value, field, value, ...] array.
-    const hash = fieldsOf(await this.redis.hgetall(keyKey(keyId)));
+    const hash = fieldsOf(await ask(this.redis.hgetall(keyKey(keyId))));
     if (typeof hash.publicKey !== "string" || typeof hash.counter !== "string") return null;
     const counter = Number(hash.counter);
     if (!Number.isSafeInteger(counter)) return null;
@@ -115,7 +126,7 @@ export class UpstashStore implements ProxyStore {
 
   async advanceCounter(keyId: string, counter: number, ttlSeconds: number): Promise<CounterResult> {
     const result = Number(
-      await this.redis.eval(ADVANCE_COUNTER, [keyKey(keyId)], [String(counter), String(ttlSeconds)]),
+      await ask(this.redis.eval(ADVANCE_COUNTER, [keyKey(keyId)], [String(counter), String(ttlSeconds)])),
     );
     if (result === 1) return "advanced";
     if (result === 0) return "stale";
@@ -125,34 +136,36 @@ export class UpstashStore implements ProxyStore {
   async incrementDaily(key: string, expireAtUnixSeconds: number): Promise<number> {
     // The expiry is the same instant for every increment in a day, so setting
     // it each time is idempotent.
-    const [count] = await this.redis
-      .multi()
-      .incr(dailyKey(key))
-      .expireat(dailyKey(key), expireAtUnixSeconds)
-      .exec<[number, number]>();
+    const [count] = await ask(
+      this.redis
+        .multi()
+        .incr(dailyKey(key))
+        .expireat(dailyKey(key), expireAtUnixSeconds)
+        .exec<[number, number]>(),
+    );
     return Number(count);
   }
 
   async incrementKeepingExpiry(key: string, expireAtUnixSeconds: number): Promise<number> {
-    return Number(await this.redis.eval(INCREMENT_KEEPING_EXPIRY, [dailyKey(key)], [String(expireAtUnixSeconds)]));
+    return Number(await ask(this.redis.eval(INCREMENT_KEEPING_EXPIRY, [dailyKey(key)], [String(expireAtUnixSeconds)])));
   }
 
   async decrementDaily(key: string): Promise<void> {
-    await this.redis.eval(DECREMENT_COUNT, [dailyKey(key)], []);
+    await ask(this.redis.eval(DECREMENT_COUNT, [dailyKey(key)], []));
   }
 
   async getSubscriptionStatus(key: string): Promise<CachedStatus | null> {
-    const value = await this.redis.get<string>(subscriptionStatusKey(key));
+    const value = await ask(this.redis.get<string>(subscriptionStatusKey(key)));
     return typeof value === "string" && CACHED_STATUSES.includes(value) ? (value as CachedStatus) : null;
   }
 
   async putSubscriptionStatus(key: string, status: CachedStatus, ttlSeconds: number): Promise<void> {
-    await this.redis.set(subscriptionStatusKey(key), status, { ex: ttlSeconds });
+    await ask(this.redis.set(subscriptionStatusKey(key), status, { ex: ttlSeconds }));
   }
 
   async claimSubscriptionStatusCheck(key: string, ttlSeconds: number): Promise<boolean> {
     // SET NX answers "OK" when set, null when the claim already stands.
-    return (await this.redis.set(subscriptionStatusClaimKey(key), 1, { nx: true, ex: ttlSeconds })) === "OK";
+    return (await ask(this.redis.set(subscriptionStatusClaimKey(key), 1, { nx: true, ex: ttlSeconds }))) === "OK";
   }
 
   async bindSubscriptionKey(
@@ -163,10 +176,12 @@ export class UpstashStore implements ProxyStore {
     idleMs: number,
   ): Promise<BindResult> {
     const result = Number(
-      await this.redis.eval(
-        BIND_SUBSCRIPTION_KEY,
-        [subscriptionKeysKey(subscriptionId)],
-        [member, String(nowMs - idleMs), String(nowMs), String(max), String(idleMs)],
+      await ask(
+        this.redis.eval(
+          BIND_SUBSCRIPTION_KEY,
+          [subscriptionKeysKey(subscriptionId)],
+          [member, String(nowMs - idleMs), String(nowMs), String(max), String(idleMs)],
+        ),
       ),
     );
     return result === 1 ? "bound" : "full";

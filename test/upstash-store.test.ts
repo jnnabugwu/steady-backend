@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { failureReason } from "../src/failure.js";
+import { StoreError } from "../src/store/store.js";
 import { UpstashStore } from "../src/store/upstash.js";
 
 /**
@@ -27,6 +29,29 @@ const store = () => new UpstashStore("https://example.upstash.io", "token");
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe("when Redis fails", () => {
+  const keyId = "a-made-up-key-id";
+  const failing: [string, () => Promise<Response>][] = [
+    ["an error reply", () => Promise.resolve(new Response(JSON.stringify({ error: "ERR max daily request limit exceeded" }), { status: 400 }))],
+    ["no connection", () => Promise.reject(new TypeError("fetch failed"))],
+  ];
+  test.each(failing)("%s is a StoreError whose own message quotes nothing", async (_name, answer) => {
+    vi.stubGlobal("fetch", vi.fn(answer));
+    const calls = [
+      store().getKey(keyId),
+      store().takeChallenge(keyId),
+      store().incrementDaily(keyId, 1),
+      store().bindSubscriptionKey(keyId, "member", 1, 5, 1),
+    ];
+    for (const result of await Promise.allSettled(calls)) {
+      const reason: unknown = result.status === "rejected" ? result.reason : undefined;
+      expect(reason).toBeInstanceOf(StoreError);
+      expect(String(reason)).not.toContain(keyId);
+      expect(failureReason(reason)).toBe("store");
+    }
+  }, 30_000);
 });
 
 describe("UpstashStore.getKey", () => {
