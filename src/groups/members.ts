@@ -1,14 +1,13 @@
 import { inTransaction, type GroupsDb, type Queryable } from "./db.js";
+import { dayOf } from "./days.js";
 import type { GroupId, MemberId } from "./ids.js";
 import { takeOut } from "./groups.js";
+import { MEMBER_KEPT_MONTHS } from "./limits.js";
 
 /**
  * The `members` table. Nothing here takes an App Attest key: the caller has
  * already checked it, and it must never be stored with a member.
  */
-
-/** The UTC day of `now`, `yyyy-mm-dd`. */
-const dayOf = (now: Date) => now.toISOString().slice(0, 10);
 
 /** Adds a member and returns their id. */
 export async function createMember(db: Queryable, name: string, secretHash: Uint8Array, now: Date): Promise<MemberId> {
@@ -49,12 +48,17 @@ export async function renameMember(db: Queryable, id: MemberId, name: string): P
 /**
  * Deletes a member with their name, memberships, stones, and the waves they
  * sent and received. Groups they ran are handed on (`takeOut`). `false` if
- * the member no longer exists.
+ * the member no longer exists, or, with `onlyIfGoneOn`, if by that day they
+ * hadn't been away long enough for the clean-up to delete them.
  */
-export async function deleteMember(db: GroupsDb, id: MemberId): Promise<boolean> {
+export async function deleteMember(db: GroupsDb, id: MemberId, { onlyIfGoneOn }: { onlyIfGoneOn?: Date } = {}): Promise<boolean> {
   return inTransaction(db, async (client) => {
     // Lock order: migrations/001_groups.sql.
-    const member = await client.query("select 1 from members where id = $1 for update", [id]);
+    const member = await client.query(
+      `select 1 from members
+       where id = $1 and ($2::date is null or last_seen_on <= $2::date - make_interval(months => $3)) for update`,
+      [id, onlyIfGoneOn === undefined ? null : dayOf(onlyIfGoneOn), MEMBER_KEPT_MONTHS],
+    );
     if (member.rowCount !== 1) return false;
     const { rows } = await client.query<{ id: GroupId }>(
       `select id from groups where id in (select group_id from memberships where member_id = $1)

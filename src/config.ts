@@ -76,6 +76,8 @@ export interface Config {
   groupsJoinAddressDailyLimit: number;
   /** Keys the stored hash of invite codes (`GROUPS_INVITE_KEY`). Changing it turns every invite off. */
   groupsInviteKey: string | undefined;
+  /** `CRON_SECRET`, which Vercel sends with the daily clean-up's request. */
+  cronSecret: string | undefined;
 }
 
 /** The coach's subscription products (steady: `SteadySubscriptionIds`). */
@@ -108,6 +110,8 @@ export const DEFAULT_GROUPS_JOIN_MEMBER_DAILY_LIMIT = 20;
 export const DEFAULT_GROUPS_JOIN_ADDRESS_DAILY_LIMIT = 100;
 /** `openssl rand -base64 32` gives 44. */
 export const GROUPS_INVITE_KEY_MIN_LENGTH = 32;
+/** The least Vercel advises. */
+export const CRON_SECRET_MIN_LENGTH = 16;
 
 /** A setting is present but unusable. The handlers answer `server_error`. */
 export class ConfigError extends Error {
@@ -190,5 +194,6 @@ export function readConfig(env: Env): Config {
     groupsJoinMemberDailyLimit: positiveInt(env, "GROUPS_JOIN_MEMBER_DAILY_LIMIT", DEFAULT_GROUPS_JOIN_MEMBER_DAILY_LIMIT),
     groupsJoinAddressDailyLimit: positiveInt(env, "GROUPS_JOIN_ADDRESS_DAILY_LIMIT", DEFAULT_GROUPS_JOIN_ADDRESS_DAILY_LIMIT),
     groupsInviteKey: nonEmpty(env.GROUPS_INVITE_KEY),
+    cronSecret: nonEmpty(env.CRON_SECRET),
   };
 }

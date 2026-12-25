@@ -5,12 +5,21 @@
     "api/food/estimate.ts": { "maxDuration": 60 },
     "api/attest/challenge.ts": { "maxDuration": 10 },
     "api/attest/register.ts": { "maxDuration": 15 },
-    "api/groups/index.ts": { "maxDuration": 15 },
+    "api/groups/index.ts": { "maxDuration": 60 },
     "api/groups/invite.ts": { "maxDuration": 15 },
     "api/groups/join.ts": { "maxDuration": 15 },
     "api/groups/leave.ts": { "maxDuration": 15 },
     "api/groups/remove.ts": { "maxDuration": 15 },
     "api/groups/members/index.ts": { "maxDuration": 15 },
     "api/groups/members/me.ts": { "maxDuration": 15 }
-  }
+  },
+  "rewrites": [
+    { "source": "/api/groups/stones", "destination": "/api/groups" },
+    { "source": "/api/groups/week", "destination": "/api/groups" },
+    { "source": "/api/groups/waves", "destination": "/api/groups" },
+    { "source": "/api/groups/report", "destination": "/api/groups" },
+    { "source": "/api/groups/left-seen", "destination": "/api/groups" },
+    { "source": "/api/groups/clean-up", "destination": "/api/groups" }
+  ],
+  "crons": [{ "path": "/api/groups/clean-up", "schedule": "0 9 * * *" }]
 }

@@ -28,6 +28,8 @@ These cost money or need secrets, so run them only when asked: `npm run eval`,
 ## Layout
 
 - `api/`: Vercel's entry points, one call to `serve` each (`src/serve.ts`). Logic lives in `src/handlers/`.
+  Each file is a function, and the Hobby plan allows 12. A new groups endpoint goes in `SHARED_ENDPOINTS`
+  (`src/handlers/groups.ts`) with a rewrite in `vercel.json`, not in a file of its own.
 - `src/request.ts`: the steps coach and food share. Not for Groups: they log the App Attest key's hash.
 - `src/deps.ts`: everything a handler needs from outside. Production builds it from the
   environment; tests pass fakes.
@@ -88,7 +90,11 @@ small server, no sign-up". Read it before any Groups work. The parts easiest to 
 - Never log a name, group name, secret, member id, invite code or push token.
 - Member and group ids are `MemberId` and `GroupId` (`src/groups/ids.ts`), never `string` and never
   `as MemberId`. A function that takes two member ids takes named fields: the types can't tell them apart.
-- Test against a real Postgres, not a fake.
+- Nobody sees a stone from before its owner joined that group. The server doesn't know anyone's time
+  zone, so when a day is unclear it shows less (`src/groups/days.ts`, `readWeek`).
+- Going from a group, however it happens, is `takeOut` with the member's row locked, then the groups' in id order.
+- The daily clean-up has to be safe late, twice, and at the same time as anything else.
+- Test against a real Postgres, not a fake. Force a race to overlap, and check the test fails without the lock.
 
 ## Working here
 

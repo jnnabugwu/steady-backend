@@ -22,7 +22,14 @@ export type GroupsRoute =
   | "groups.invite"
   | "groups.join"
   | "groups.leave"
-  | "groups.remove";
+  | "groups.remove"
+  | "groups.stones"
+  | "groups.week"
+  | "groups.wave"
+  | "groups.waves"
+  | "groups.report"
+  | "groups.left_seen"
+  | "groups.clean_up";
 
 export interface LogEntry {
   route: "attest.challenge" | "attest.register" | "coach.reply" | "food.estimate" | GroupsRoute;
@@ -77,7 +84,11 @@ export interface LogEntry {
    * signed transaction decide.
    */
   recheck?: string;
-  /** Something to look at, from a fixed list: `global_daily_limit` (a subscriber's request went past it). */
+  /**
+   * Something to look at, from a fixed list: `global_daily_limit` (a
+   * subscriber's request went past it), `report_not_emailed` (a report is in the
+   * database and no email went) or `clean_up_unfinished` (it ran out of time).
+   */
   alert?: string;
   /**
    * A food estimate's `requestId`, as `checkFoodLimits` found it: `new`,

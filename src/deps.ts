@@ -3,6 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { APPLE_APP_ATTEST_ROOT_PEM } from "./attest/apple-root.js";
 import { ConfigError, readConfig, SUBSCRIPTION_PRODUCTS, type Config } from "./config.js";
 import { createGroupsDb, type GroupsDb } from "./groups/db.js";
+import type { ReportNotifier } from "./groups/reports.js";
 import { consoleLogger, type Logger } from "./log.js";
 import type { ProxyStore } from "./store/store.js";
 import { UpstashStore } from "./store/upstash.js";
@@ -31,6 +32,8 @@ export interface Deps {
   subscriptionStatus(): SubscriptionStatusSource | null;
   /** The groups database. Only the groups endpoints may call it. */
   groupsDb(): GroupsDb;
+  /** Emails Jordan about a report. Unset in Production until an email service is chosen (steady-backend#27). */
+  reportNotifier?: ReportNotifier;
   /** Trusted App Attest roots, PEM. Production: Apple's root only. */
   appleRoots: readonly string[];
   now(): Date;
@@ -48,7 +51,7 @@ export type SubscriptionDeps = Pick<Deps, "config" | "store" | "subscriptions" |
 export type AttestDeps = Pick<Deps, "config" | "store" | "appleRoots" | "now" | "randomBytes" | "log">;
 export type CoachDeps = AuthDeps & SubscriptionDeps & Pick<Deps, "upstream" | "log">;
 export type FoodDeps = AuthDeps & SubscriptionDeps & Pick<Deps, "food" | "log">;
-export type GroupsDeps = AuthDeps & Pick<Deps, "groupsDb" | "now" | "randomBytes" | "log">;
+export type GroupsDeps = AuthDeps & Pick<Deps, "groupsDb" | "reportNotifier" | "now" | "randomBytes" | "log">;
 
 let cached: Deps | undefined;
 
