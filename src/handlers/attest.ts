@@ -1,7 +1,7 @@
 import { verifyAttestation } from "../attest/attestation.js";
 import { fromBase64, shortHash, toBase64, toBase64Url } from "../attest/bytes.js";
 import { CHALLENGE_PATTERN, CHALLENGE_TTL_SECONDS, KEY_TTL_SECONDS } from "../auth.js";
-import type { Deps } from "../deps.js";
+import type { AttestDeps } from "../deps.js";
 import { jsonError, jsonResponse, readBody } from "../http.js";
 import type { LogEntry } from "../log.js";
 
@@ -12,7 +12,7 @@ const MAX_REGISTER_BYTES = 32 * 1024;
  * `GET /api/attest/challenge`: a one-time challenge for the next attestation
  * or assertion, good for `CHALLENGE_TTL_SECONDS`.
  */
-export async function handleChallenge(_request: Request, deps: Deps): Promise<Response> {
+export async function handleChallenge(_request: Request, deps: AttestDeps): Promise<Response> {
   const started = Date.now();
   const log = (entry: Omit<LogEntry, "route" | "latencyMs">) =>
     deps.log({ route: "attest.challenge", latencyMs: Date.now() - started, ...entry });
@@ -32,7 +32,7 @@ export async function handleChallenge(_request: Request, deps: Deps): Promise<Re
  * verifies the attestation for a new key and stores its public key with
  * counter 0. `204` on success.
  */
-export async function handleRegister(request: Request, deps: Deps): Promise<Response> {
+export async function handleRegister(request: Request, deps: AttestDeps): Promise<Response> {
   const started = Date.now();
   const log = (entry: Omit<LogEntry, "route" | "latencyMs">) =>
     deps.log({ route: "attest.register", latencyMs: Date.now() - started, ...entry });

@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { sha256, utf8 } from "../attest/bytes.js";
-import type { Deps } from "../deps.js";
+import type { GroupsDeps as Deps } from "../deps.js";
 import type { ErrorCode } from "../http.js";
 import { getSecretHash, isBanned, markSeen } from "./members.js";
 

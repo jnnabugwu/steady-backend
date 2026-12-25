@@ -2,7 +2,7 @@ import { z } from "zod";
 import { toBase64Url } from "../attest/bytes.js";
 import { authenticateReply } from "../auth.js";
 import { ConfigError } from "../config.js";
-import type { Deps } from "../deps.js";
+import type { GroupsDeps as Deps } from "../deps.js";
 import { authenticateMember, hashSecret, type MemberAuthResult } from "../groups/auth.js";
 import { errorCode } from "../groups/db.js";
 import { createMember, deleteMember, renameMember } from "../groups/members.js";

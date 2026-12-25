@@ -37,6 +37,18 @@ These cost money or need secrets, so run them only when asked: `npm run eval`,
 - `src/groups/`, `migrations/`: Groups and its Postgres schema (from #30).
 - `src/http.ts`: error codes and response shapes. `src/log.ts`: what may be logged.
 
+## Boundaries
+
+The compiler and lint enforce these, so a mistake fails CI:
+
+- **Each handler gets only the dependencies it needs** (`CoachDeps`, `FoodDeps`, `GroupsDeps` and the
+  others in `src/deps.ts`). Only Groups has `groupsDb`. Widen one only with a reason in the PR.
+- **Coach, food and Groups don't import each other**, and only `api/` imports `src/handlers/`
+  (`eslint.config.js`). Something two of them need goes in shared code, such as `src/subscription/`.
+
+A new folder or handler under `src/` needs its own line in `eslint.config.js`.
+`test/boundaries.test.ts` checks both.
+
 ## Rules
 
 - **Never log or store what people send to the coach or the food estimate.** Logs are

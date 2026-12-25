@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { type AssertionFailure, replyClientData, verifyAssertion } from "./attest/assertion.js";
 import { fromBase64, sha256, shortHash, utf8 } from "./attest/bytes.js";
 import type { Config } from "./config.js";
-import type { Deps } from "./deps.js";
+import type { AuthDeps } from "./deps.js";
 
 /** Request headers a coach reply or a food estimate carries (README.md, "Headers"). */
 export const HEADERS = {
@@ -64,7 +64,7 @@ export function tokensMatch(given: string, expected: string): boolean {
  * where the bypass isn't allowed is rejected outright, even if it also
  * carries an assertion.
  */
-export async function authenticateReply(request: Request, body: Uint8Array, deps: Deps): Promise<AuthResult> {
+export async function authenticateReply(request: Request, body: Uint8Array, deps: AuthDeps): Promise<AuthResult> {
   const bypass = request.headers.get(HEADERS.devBypass);
   if (bypass !== null) {
     const { config } = deps;

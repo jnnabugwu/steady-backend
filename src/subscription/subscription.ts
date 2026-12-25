@@ -1,6 +1,6 @@
 import type { AuthResult } from "../auth.js";
 import { shortHash } from "../attest/bytes.js";
-import type { Deps } from "../deps.js";
+import type { SubscriptionDeps } from "../deps.js";
 import type { LogEntry } from "../log.js";
 
 /**
@@ -20,6 +20,12 @@ export interface SubscriptionProof {
   /** StoreKit 2's `jwsRepresentation` of the coach's current transaction. */
   signedTransaction: string;
 }
+
+/**
+ * The longest `subscription.signedTransaction`. A StoreKit 2 JWS is a few KB,
+ * most of it the three-certificate `x5c` chain.
+ */
+export const SIGNED_TRANSACTION_MAX_CHARS = 16_384;
 
 /** Why a proof didn't count. Logged; the app only sees `not_subscribed`. */
 export type SubscriptionFailure =
@@ -129,7 +135,7 @@ export type SubscriptionGate =
 export async function checkSubscription(
   proof: SubscriptionProof | undefined,
   auth: Extract<AuthResult, { ok: true }>,
-  deps: Deps,
+  deps: SubscriptionDeps,
   fields: Partial<LogEntry>,
   options: { required?: boolean; appTransaction?: string | undefined } = {},
 ): Promise<SubscriptionGate> {
@@ -200,7 +206,7 @@ export async function checkSubscription(
  */
 async function recheckStatus(
   subscription: VerifiedSubscription,
-  deps: Deps,
+  deps: SubscriptionDeps,
   fields: Partial<LogEntry>,
 ): Promise<StatusAnswer> {
   const source = deps.subscriptionStatus();

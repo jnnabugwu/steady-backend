@@ -38,6 +38,18 @@ export interface Deps {
   log: Logger;
 }
 
+/**
+ * What each part may use, so reaching for anything else doesn't compile. The
+ * one that matters most: nothing outside Groups has `groupsDb`, and Groups
+ * has neither the model nor subscriptions (CLAUDE.md, "Boundaries").
+ */
+export type AuthDeps = Pick<Deps, "config" | "store">;
+export type SubscriptionDeps = Pick<Deps, "config" | "store" | "subscriptions" | "subscriptionStatus" | "now">;
+export type AttestDeps = Pick<Deps, "config" | "store" | "appleRoots" | "now" | "randomBytes" | "log">;
+export type CoachDeps = AuthDeps & SubscriptionDeps & Pick<Deps, "upstream" | "log">;
+export type FoodDeps = AuthDeps & SubscriptionDeps & Pick<Deps, "food" | "log">;
+export type GroupsDeps = AuthDeps & Pick<Deps, "groupsDb" | "now" | "randomBytes" | "log">;
+
 let cached: Deps | undefined;
 
 export function productionDeps(): Deps {

@@ -1,5 +1,5 @@
 import { authenticateReply } from "../auth.js";
-import type { Deps } from "../deps.js";
+import type { FoodDeps } from "../deps.js";
 import { estimateFood, FOOD_MODEL, type FoodEstimateResult } from "../food/estimate.js";
 import { FOOD_MAX_BODY_BYTES, parseFoodRequest } from "../food/request.js";
 import { HTTP_STATUS, jsonError, jsonResponse, readBody, type ErrorCode } from "../http.js";
@@ -34,7 +34,7 @@ export const foodStatus = (code: ErrorCode): number => (code === "refusal" ? 422
  * marked as counted. A retry with the same `requestId` isn't counted again
  * (`checkFoodLimits`).
  */
-export async function handleFoodEstimate(request: Request, deps: Deps): Promise<Response> {
+export async function handleFoodEstimate(request: Request, deps: FoodDeps): Promise<Response> {
   const started = Date.now();
   const fields: Partial<LogEntry> = {};
   let logged = false;

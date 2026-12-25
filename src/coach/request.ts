@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { SubscriptionProof } from "../subscription/subscription.js";
+import { SIGNED_TRANSACTION_MAX_CHARS, type SubscriptionProof } from "../subscription/subscription.js";
 import { WEEKLY_TOPICS, type WeeklyTopic } from "./weekly.js";
 
 /**
@@ -38,12 +38,6 @@ export const MAX_TURNS = 100;
 
 /** The most characters (code points) across every turn's text together. */
 export const MAX_TOTAL_TEXT_CHARS = 40_000;
-
-/**
- * The longest `subscription.signedTransaction`. A StoreKit 2 JWS is a few KB,
- * most of it the three-certificate `x5c` chain.
- */
-export const SIGNED_TRANSACTION_MAX_CHARS = 16_384;
 
 export const SESSION_KINDS = ["chat", "weekly", "summary"] as const;
 export type SessionKind = (typeof SESSION_KINDS)[number];
