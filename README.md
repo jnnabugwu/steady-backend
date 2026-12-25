@@ -702,7 +702,7 @@ and the next run takes them out unless they open Steady first.
 ### One function for several paths
 
 Every file under `api/` is a Vercel function, and the Hobby plan allows 12 in a deployment. There are 11. The
-paths in the two sections above share `api/groups/index.ts`: `vercel.json` rewrites them there, and it
+other groups paths share `api/groups/index.ts`: `vercel.json` rewrites them there, and it
 picks the handler by the path that was asked for (`SHARED_ENDPOINTS` in `src/handlers/groups.ts`). New groups
 endpoints go the same way. `test/groups-api.test.ts` checks the table, the rewrites and the count.
 
