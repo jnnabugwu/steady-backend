@@ -296,6 +296,38 @@ describe.skipIf(skipWithoutPostgres)("stones, waves, reports and the clean-up (P
       expect(shown[0]).toBe(first);
       expect(first >= ownDay).toBe(true);
     });
+
+    test.each([
+      // Where they join, that moment in UTC, the date there.
+      ["Chicago, in the evening", "2026-11-01T02:00:00Z", "2026-10-31"],
+      ["Honolulu, just before midnight", "2026-11-01T09:59:00Z", "2026-10-31"],
+      ["New York, in the morning", "2026-10-31T13:00:00Z", "2026-10-31"],
+      ["Kiritimati (UTC+14), just after midnight", "2026-10-31T10:01:00Z", "2026-11-01"],
+    ])("the app's date shows the joining day itself, and nothing before: %s", async (_where, joined, today) => {
+      const [maya, sam] = await two();
+      at(joined);
+      const { group } = await jsonOf<{ group: GroupView }>(await call(handleCreateGroup, maya, { name: "Crew", today }));
+      const { code } = await jsonOf<{ code: string }>(await call(handleInvite, maya, { groupId: group.groupId, on: true }));
+      await jsonOf(await call(handleJoinGroup, sam, { code, today }));
+      deps.clock.now = TEST_NOW;
+      const all = [FRIDAY, "2026-10-31", "2026-11-01", TODAY];
+      for (const who of [maya, sam]) await send(who, Object.fromEntries(all.map((day) => [day, "logged"])));
+      // Joining again while in it doesn't move the day.
+      await jsonOf(await call(handleJoinGroup, sam, { code, today: TODAY }));
+      const members = await read(maya, group.groupId);
+      for (const who of [maya, sam]) expect(Object.keys(daysOf(members, who)!)).toEqual(all.filter((day) => day >= today));
+    });
+
+    test("a date it isn't anywhere is refused, and nobody joins", async () => {
+      const [maya, sam] = await two();
+      const groupId = await oldGroup(maya);
+      const { code } = await jsonOf<{ code: string }>(await call(handleInvite, maya, { groupId, on: true }));
+      for (const today of ["2026-11-01", "2026-11-04", "2020-01-01", "today", null]) {
+        expect((await call(handleJoinGroup, sam, { code, today })).status).toBe(400);
+        expect((await call(handleCreateGroup, sam, { name: "Crew", today })).status).toBe(400);
+      }
+      expect(await count("memberships")).toBe(1);
+    });
   });
 
   describe("waves", () => {

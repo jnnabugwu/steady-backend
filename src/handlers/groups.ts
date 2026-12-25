@@ -167,7 +167,12 @@ const ChangeBody = z
     confirmedLeaving: z.int().min(0).optional(),
   });
 const InviteBody = z.strictObject({ groupId: GroupId, on: z.boolean() });
-const JoinBody = z.strictObject({ code: z.string() });
+/** The date where they are, so their stones show from the day they join. Optional: without it that day can be hidden (`readWeek`). */
+const today = Day.optional();
+const StartBody = z.strictObject({ name: z.string(), today });
+const JoinBody = z.strictObject({ code: z.string(), today });
+/** A wrong clock mustn't show days from before they joined. */
+const possibleToday = (day: string | undefined, deps: GroupsDeps): boolean => day === undefined || isTodaySomewhere(day, deps.now());
 const RemoveBody = z.strictObject({ groupId: GroupId, memberId: MemberId });
 
 /**
@@ -233,12 +238,13 @@ export function handleListGroups(request: Request, deps: GroupsDeps): Promise<Re
   });
 }
 
-/** `POST /api/groups` with `{name}`: starts a group. `201` with it. */
+/** `POST /api/groups` with `{name, today}`: starts a group. `201` with it. */
 export function handleCreateGroup(request: Request, deps: GroupsDeps): Promise<Response> {
-  return memberRequest("groups.create", request, deps, NameBody, async (memberId, body, reject) => {
+  return memberRequest("groups.create", request, deps, StartBody, async (memberId, body, reject) => {
+    if (!possibleToday(body.today, deps)) return reject("bad_request", "not_today");
     const checked = checkName(body.name, GROUP_NAME_MAX);
     if (!checked.ok) return reject("invalid_name", checked.reason);
-    const result = await createGroup(deps.groupsDb(), memberId, checked.name, deps.now());
+    const result = await createGroup(deps.groupsDb(), memberId, checked.name, deps.now(), body.today);
     return result.ok ? jsonResponse(201, { group: result.group }) : refuseChange(result.code, reject);
   });
 }
@@ -274,9 +280,10 @@ export function handleInvite(request: Request, deps: GroupsDeps): Promise<Respon
   });
 }
 
-/** `POST /api/groups/join` with `{code}`. `200` with the group, also when they're already in it. */
+/** `POST /api/groups/join` with `{code, today}`. `200` with the group, also when they're already in it. */
 export function handleJoinGroup(request: Request, deps: GroupsDeps): Promise<Response> {
   return memberRequest("groups.join", request, deps, JoinBody, async (memberId, body, reject) => {
+    if (!possibleToday(body.today, deps)) return reject("bad_request", "not_today");
     const key = inviteKey(deps);
     const store = deps.store();
     // Set by Vercel, which replaces whatever the caller sent.
@@ -289,7 +296,7 @@ export function handleJoinGroup(request: Request, deps: GroupsDeps): Promise<Res
       const code = readInviteCode(body.code);
       const result = code === null
         ? { ok: false as const, code: "invite_invalid" as const }
-        : await joinGroup(deps.groupsDb(), memberId, hashInviteCode(key, code), deps.now());
+        : await joinGroup(deps.groupsDb(), memberId, hashInviteCode(key, code), deps.now(), body.today);
       wrongCode = !result.ok && result.code === "invite_invalid";
       return result.ok ? jsonResponse(200, { group: result.group }) : refuseChange(result.code, reject);
     } finally {

@@ -110,8 +110,8 @@ const countMembers = async (db: Queryable, groupId: GroupId): Promise<number> =>
 export const countGroups = async (db: Queryable, memberId: MemberId): Promise<number> =>
   (await db.query<{ n: number }>("select count(*)::int as n from memberships where member_id = $1", [memberId])).rows[0]?.n ?? 0;
 
-/** Makes a group run by `memberId`, its only member so far. */
-export function createGroup(db: GroupsDb, memberId: MemberId, name: string, now: Date): Promise<GroupResult> {
+/** Makes a group run by `memberId`, its only member so far. `today` is the date where they are, if the app sent it. */
+export function createGroup(db: GroupsDb, memberId: MemberId, name: string, now: Date, today?: string): Promise<GroupResult> {
   return inTransaction(db, async (client) => {
     if (!(await lockMember(client, memberId))) return refuse("member_gone");
     if ((await countGroups(client, memberId)) >= groupLimit()) return refuse("group_limit");
@@ -121,13 +121,13 @@ export function createGroup(db: GroupsDb, memberId: MemberId, name: string, now:
       now,
     ]);
     const groupId = rows[0]!.id;
-    await client.query("insert into memberships (group_id, member_id, joined_at) values ($1, $2, $3)", [groupId, memberId, now]);
+    await client.query("insert into memberships (group_id, member_id, joined_at, joined_on) values ($1, $2, $3, $4)", [groupId, memberId, now, today]);
     return groupFor(client, memberId, groupId, now);
   });
 }
 
-/** Joins the group a code opens. If they're already in it, answers with it. */
-export function joinGroup(db: GroupsDb, memberId: MemberId, codeHash: Buffer, now: Date): Promise<GroupResult> {
+/** Joins the group a code opens. If they're already in it, answers with it. `today` as for `createGroup`. */
+export function joinGroup(db: GroupsDb, memberId: MemberId, codeHash: Buffer, now: Date, today?: string): Promise<GroupResult> {
   return inTransaction(db, async (client) => {
     if (!(await lockMember(client, memberId))) return refuse("member_gone");
     const groupId = await findInvite(client, codeHash, now);
@@ -138,7 +138,7 @@ export function joinGroup(db: GroupsDb, memberId: MemberId, codeHash: Buffer, no
     if (await isIn(client, groupId, memberId)) return groupFor(client, memberId, groupId, now);
     if ((await countGroups(client, memberId)) >= groupLimit()) return refuse("group_limit");
     if ((await countMembers(client, groupId)) >= GROUP_SIZE) return refuse("group_full");
-    await client.query("insert into memberships (group_id, member_id, joined_at) values ($1, $2, $3)", [groupId, memberId, now]);
+    await client.query("insert into memberships (group_id, member_id, joined_at, joined_on) values ($1, $2, $3, $4)", [groupId, memberId, now, today]);
     // They're back, so there's nothing to tell them about having gone.
     await client.query("delete from left_groups where member_id = $1 and group_id = $2", [memberId, groupId]);
     return groupFor(client, memberId, groupId, now);

@@ -85,10 +85,11 @@ async function step<T>(what: string, expected: number, method: string, path: str
 }
 
 try {
+  const today = latestToday(new Date());
   const maya = await step<Member>("Maya joins Steady's groups", 201, "POST", "/members", null, { name: "Maya" });
   const sam = await step<Member>("Sam too", 201, "POST", "/members", null, { name: "Sam" });
   const ana = await step<Member>("and Ana", 201, "POST", "/members", null, { name: "Ana" });
-  const { group } = await step<{ group: Group }>("Maya starts a group", 201, "POST", "", maya, { name: "Crew" });
+  const { group } = await step<{ group: Group }>("Maya starts a group", 201, "POST", "", maya, { name: "Crew", today });
   const { groupId } = group;
   const { code } = await step<{ code: string }>("Maya makes an invite", 201, "POST", "/invite", maya, { groupId, on: true });
   await step("Sam joins with it", 200, "POST", "/join", sam, { code: `${code.slice(0, 4)}-${code.slice(4)}`.toLowerCase() });
@@ -103,9 +104,8 @@ try {
   check("Ana runs it now", hers.length === 1 && hers[0]?.members.length === 1 && hers[0].members[0]?.runsGroup === true);
 
   const again = await step<{ code: string }>("Ana makes an invite", 201, "POST", "/invite", ana, { groupId, on: true });
-  await step("Sam joins again", 200, "POST", "/join", sam, { code: again.code });
+  await step("Sam joins again", 200, "POST", "/join", sam, { code: again.code, today });
   // The day it's furthest ahead of UTC: the first one Sam's friends can see.
-  const today = latestToday(new Date());
   const start = new Date(Date.parse(today) - ((new Date(today).getUTCDay() + 2) % 7) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   interface Week {
     members: { name: string; days: Record<string, string> }[];
