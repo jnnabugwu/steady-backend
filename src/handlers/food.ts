@@ -1,12 +1,11 @@
-import { authenticateReply } from "../auth.js";
 import type { FoodDeps } from "../deps.js";
 import { ConfigError } from "../config.js";
 import { failureReason } from "../failure.js";
 import { estimateFood, FOOD_MODEL, type FoodEstimateResult } from "../food/estimate.js";
 import { FOOD_MAX_BODY_BYTES, parseFoodRequest } from "../food/request.js";
-import { HTTP_STATUS, jsonError, jsonResponse, readBody, type ErrorCode } from "../http.js";
-import type { LogEntry } from "../log.js";
-import { checkFoodLimits, refundCounts, type LimitScope } from "../rate-limit.js";
+import { HTTP_STATUS, jsonError, jsonResponse, type ErrorCode } from "../http.js";
+import { checkFoodLimits } from "../rate-limit.js";
+import { readVerifiedBody, refundOnce, requestLog } from "../request.js";
 import { checkSubscription } from "../subscription/subscription.js";
 import { classifyUpstreamError, describeUpstreamError } from "../upstream.js";
 
@@ -37,37 +36,15 @@ export const foodStatus = (code: ErrorCode): number => (code === "refusal" ? 422
  * (`checkFoodLimits`).
  */
 export async function handleFoodEstimate(request: Request, deps: FoodDeps): Promise<Response> {
-  const started = Date.now();
-  const fields: Partial<LogEntry> = {};
-  let logged = false;
-  const log = (status: number, extra: Partial<LogEntry> = {}) => {
-    if (logged) return;
-    logged = true;
-    deps.log({ route: "food.estimate", status, latencyMs: Date.now() - started, ...fields, ...extra });
-  };
-  const reject = (code: ErrorCode, reason?: string, limit?: { retryAfter: number; scope: LimitScope }): Response => {
-    const status = foodStatus(code);
-    log(status, { code, ...(reason === undefined ? {} : { reason }) });
-    return jsonError(code, limit, status);
-  };
+  const { started, fields, log, reject } = requestLog("food.estimate", deps, (code, limit) => jsonError(code, limit, foodStatus(code)));
 
   try {
     // The coach's kill switch covers estimates too, and touches nothing else.
     if (!deps.config.coachEnabled) return reject("coach_disabled");
 
-    const body = await readBody(request, FOOD_MAX_BODY_BYTES);
-    if (body === null) return reject("bad_request", "too_large");
-
-    const auth = await authenticateReply(request, body, deps);
-    if (!auth.ok) return reject("attestation_failed", auth.reason);
-    fields.key = auth.subject;
-
-    let text: string;
-    try {
-      text = new TextDecoder("utf-8", { fatal: true }).decode(body);
-    } catch {
-      return reject("bad_request", "utf8");
-    }
+    const verified = await readVerifiedBody(request, FOOD_MAX_BODY_BYTES, deps, fields);
+    if (!verified.ok) return reject(verified.code, verified.reason);
+    const { auth, text } = verified;
     const parsed = parseFoodRequest(text);
     if (!parsed.ok) return reject("bad_request", parsed.reason);
     const meal = parsed.request;
@@ -98,15 +75,7 @@ export async function handleFoodEstimate(request: Request, deps: FoodDeps): Prom
     if (limit.globalAlert) fields.alert = "global_daily_limit";
     fields.retry = limit.retry;
 
-    // Best-effort, as for the coach: `refunded` is logged once it's done.
-    const refund = async () => {
-      try {
-        await refundCounts(store, limit.counted);
-        fields.refunded = true;
-      } catch {
-        fields.refunded = false;
-      }
-    };
+    const refund = refundOnce(store, limit.counted, fields);
 
     const called = Date.now();
     fields.preStreamMs = called - started;

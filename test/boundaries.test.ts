@@ -43,6 +43,7 @@ describe("import boundaries", () => {
     ["src/handlers/reply.ts", "../groups/db.js"],
     ["src/handlers/food.ts", "../groups/db.js"],
     ["src/handlers/groups.ts", "../coach/prompt.js"],
+    ["src/handlers/groups.ts", "../request.js"],
     ["src/auth.ts", "./groups/db.js"],
     ["src/rate-limit.ts", "./handlers/reply.js"],
     ["src/subscription/subscription.ts", "../groups/db.js"],

@@ -27,7 +27,8 @@ These cost money or need secrets, so run them only when asked: `npm run eval`,
 
 ## Layout
 
-- `api/`: Vercel's entry points, thin. Logic lives in `src/handlers/`.
+- `api/`: Vercel's entry points, one call to `serve` each (`src/serve.ts`). Logic lives in `src/handlers/`.
+- `src/request.ts`: the steps coach and food share. Not for Groups: they log the App Attest key's hash.
 - `src/deps.ts`: everything a handler needs from outside. Production builds it from the
   environment; tests pass fakes.
 - `src/config.ts`: every environment variable is read here. A missing secret never throws
@@ -50,6 +51,10 @@ The compiler and lint enforce these, so a mistake fails CI:
 
 A new folder or handler under `src/` needs its own line in `eslint.config.js`.
 `test/boundaries.test.ts` checks both.
+
+**Coach and food look alike and differ on purpose.** A coach refusal counts and a food refusal is given
+back; the coach's errors are SSE and food's are JSON. `test/pipeline.test.ts` pins this, the order of the
+checks and the exact error bytes. Don't change its expectations to make a refactor pass.
 
 ## Rules
 
