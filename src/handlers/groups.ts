@@ -411,9 +411,8 @@ export function handleReport(request: Request, deps: GroupsDeps): Promise<Respon
     const target: ReportTarget = "memberId" in body ? { memberId: body.memberId } : { groupId: body.groupId };
     const result = await createReport(deps.groupsDb(), reporterId, target, body.reason, deps.now());
     if (!result.ok) return reject(result.code);
-    if (result.reportId !== null && !(await tellNotifier(deps.reportNotifier, { reportId: result.reportId, reason: body.reason }))) {
-      alert("report_not_emailed");
-    }
+    const problem = result.reportId === null ? null : await tellNotifier(deps.reportNotifier, { reportId: result.reportId, reason: body.reason });
+    if (problem !== null) alert("report_not_emailed", problem);
     return noContent();
   });
 }

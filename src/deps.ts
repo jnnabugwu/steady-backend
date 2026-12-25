@@ -4,6 +4,7 @@ import { APPLE_APP_ATTEST_ROOT_PEM } from "./attest/apple-root.js";
 import { ConfigError, readConfig, SUBSCRIPTION_PRODUCTS, type Config } from "./config.js";
 import { ApnsPusher, type Pusher } from "./groups/apns.js";
 import { createGroupsDb, type GroupsDb } from "./groups/db.js";
+import { ReportEmailer } from "./groups/report-email.js";
 import type { ReportNotifier } from "./groups/reports.js";
 import { consoleLogger, type Logger } from "./log.js";
 import type { ProxyStore } from "./store/store.js";
@@ -33,7 +34,7 @@ export interface Deps {
   subscriptionStatus(): SubscriptionStatusSource | null;
   /** The groups database. Only the groups endpoints may call it. */
   groupsDb(): GroupsDb;
-  /** Emails Jordan about a report. Unset in Production until an email service is chosen (steady-backend#27). */
+  /** Emails Jordan about a report. Unset without a Resend key and an address. */
   reportNotifier?: ReportNotifier;
   /** Sends wave notifications. Unset or `null` without an Apple push key. */
   pusher?(): Pusher | null;
@@ -101,6 +102,7 @@ export function productionDeps(): Deps {
       groupsDb = createGroupsDb(config.groupsDatabaseUrl);
       return groupsDb;
     },
+    ...(config.reportEmail === undefined ? {} : { reportNotifier: new ReportEmailer(config.reportEmail.apiKey, config.reportEmail.to) }),
     pusher() {
       if (config.apnsKey === undefined) return null;
       pusher ??= new ApnsPusher(config.apnsKey, config.bundleId);

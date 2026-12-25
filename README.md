@@ -622,10 +622,11 @@ zones, whose today can be your yesterday, ask for the day before as well.
 about someone in a group with you (else `member_not_in_group`) or a group you're in (else `group_not_found`). It
 stores the name as it was. The same report again, while the first is waiting, is `204` and stores nothing.
 
-Each stored report goes to `reportNotifier` (`src/deps.ts`), with only its id and reason. **It isn't set up:**
-no email service has been chosen, so nobody is told. Until then the log line has
-`alert: "report_not_emailed"`, as when an email fails or takes over 2 seconds. The report is stored either way, in
-`reports`. Jordan deals with them from [the commands](#handling-reports).
+Each stored report emails Jordan through Resend (`src/groups/report-email.ts`), from `reports@mail.jnnabugwu.dev`. It
+has only the report's id and reason, and the command that shows the rest: never a name, member or group. The
+report is stored either way. If the email didn't go, the log has `alert: "report_not_emailed"` and a `reason`:
+`not_configured`, `no_answer` (2 seconds) or Resend's status, like `RESEND_403`. It isn't sent again, but the report
+is in [the list](#handling-reports) until it's handled.
 
 ### Wave notifications
 
@@ -1086,6 +1087,8 @@ lists the names.
 | `CRON_SECRET` | `openssl rand -hex 32` (Sensitive). Vercel sends it with the [daily clean-up](#the-daily-clean-up) | unset: crons run in Production only | any 16 characters or more |
 | `APNS_KEY` | the push key's `.p8` file in base64 (Sensitive), [wave notifications](#wave-notifications) | unset | unset |
 | `APNS_KEY_ID` | its 10-character id | unset | unset |
+| `RESEND_API_KEY` | a Resend key that can only send, and only from `mail.jnnabugwu.dev` (Sensitive) | unset | unset |
+| `REPORTS_EMAIL_TO` | where reports are emailed (Sensitive: the repo is public) | unset | unset |
 
 - `BRAINTRUST_API_KEY` is **never** set in Vercel. It's only for running evals from your own
   machine (`evals/`), in your shell or a local `.env`. The proxy sends nothing to Braintrust:
@@ -1186,6 +1189,6 @@ and every PR, with a throwaway Postgres 16 for the groups tests. It has no secre
 
 ## Secrets
 
-`ANTHROPIC_API_KEY`, `GROUPS_DATABASE_URL`, `CRON_SECRET`, `APNS_KEY` and the Upstash variables live in the Vercel project's environment
+`ANTHROPIC_API_KEY`, `GROUPS_DATABASE_URL`, `CRON_SECRET`, `APNS_KEY`, `RESEND_API_KEY` and the Upstash variables live in the Vercel project's environment
 variables only. For local development, `vercel env pull .env.local`; `.env*` files (except
 `.env.example`) and `.vercel/` are gitignored. Never commit a key.

@@ -1,6 +1,7 @@
 import { createInterface } from "node:readline";
 import type { GroupsDb } from "../src/groups/db.js";
 import { banPerson, dismissReport, findBan, findReport, liftBan, listWaitingReports, RESET_NAMES, resetName, type ReportView } from "../src/groups/moderation.js";
+import { REASON_LABELS } from "../src/groups/reports.js";
 import { openGroupsDb } from "./groups-db.js";
 
 /** `npm run reports`: what Jordan does about a report. README.md, "Handling reports". */
@@ -15,7 +16,6 @@ const USAGE = `npm run reports -- <command>
 
 <report> is its id, or how it starts (4 characters or more).`;
 
-const REASONS = { offensive_name: "offensive name", impersonation: "pretending to be someone", bothering_me: "bothering me", other: "something else" };
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 /** Quoted, so a name can't pass for part of the message. */
 const quote = (name: string) => JSON.stringify(name);
@@ -26,7 +26,7 @@ function describe(report: ReportView): string {
   return [
     `Report ${report.id}`,
     `  Sent:      ${report.createdAt.toISOString().slice(0, 16).replace("T", " ")} UTC`,
-    `  Reason:    ${REASONS[report.reason]}`,
+    `  Reason:    ${REASON_LABELS[report.reason]}`,
     `  About:     a ${report.about}'s name, ${quote(report.nameThen)}`,
     `  Name now:  ${report.nameNow === report.nameThen ? "the same" : quote(report.nameNow)}`,
     `  ${report.about === "group" ? "Runs it:  " : "Person:   "} ${quote(person.name)}, in ${plural(person.groups, "group")}, runs ${person.runs}`,
@@ -81,7 +81,7 @@ async function run(db: GroupsDb, command: string, argument: string): Promise<Out
   if (command === "lift-ban") {
     const ban = await findBan(db, argument);
     if (ban === null) return [false, "No ban with that code."];
-    if (!(await confirm(`Banned on ${ban.bannedOn}, for: ${REASONS[ban.reason]}. This lets them use groups again.`, "lift"))) return CANCELLED;
+    if (!(await confirm(`Banned on ${ban.bannedOn}, for: ${REASON_LABELS[ban.reason]}. This lets them use groups again.`, "lift"))) return CANCELLED;
     return (await liftBan(db, ban)) ? [true, "Lifted. They start again as a new member."] : [false, "It was already lifted."];
   }
   const report = await findReport(db, argument);
