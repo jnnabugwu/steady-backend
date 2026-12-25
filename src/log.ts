@@ -88,7 +88,7 @@ export interface LogEntry {
   /**
    * Something to look at, from a fixed list: `global_daily_limit` (a
    * subscriber's request went past it), `report_not_emailed` (a report is in the
-   * database and no email went), `clean_up_unfinished` (it ran out of time) or
+   * database and no email went; `reason` says why), `clean_up_unfinished` (it ran out of time) or
    * `wave_not_pushed` (the wave is stored and its notification didn't go;
    * `reason` says why, with Apple's own error code if there was one).
    */

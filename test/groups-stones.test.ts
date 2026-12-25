@@ -444,19 +444,22 @@ describe.skipIf(skipWithoutPostgres)("stones, waves, reports and the clean-up (P
     test("no email set up, a failed one and one that never answers don't fail the report, and the log says so without the error", async () => {
       const [maya, sam] = await two();
       await oldGroup(maya, sam);
-      const setups: TestDeps[] = [
-        deps,
-        withNotifier(() => Promise.reject(new Error("Maya's email bounced"))),
-        withNotifier(() => {
-          throw new Error("Maya's email bounced");
-        }),
-        withNotifier(() => new Promise(() => {})),
+      const setups: [on: TestDeps, reason: string][] = [
+        [deps, "not_configured"],
+        [withNotifier(() => Promise.reject(new Error("Maya's email bounced"))), "unexpected"],
+        [
+          withNotifier(() => {
+            throw new Error("Maya's email bounced");
+          }),
+          "unexpected",
+        ],
+        [withNotifier(() => new Promise(() => {})), "no_answer"],
       ];
-      for (const on of setups) {
+      for (const [on, reason] of setups) {
         await pg.db.query("delete from reports");
         expect((await call(handleReport, maya, { memberId: sam.id, reason: "other" }, on)).status).toBe(204);
         expect(await count("reports")).toBe(1);
-        expect(on.logs.at(-1)).toEqual({ route: "groups.report", status: 204, latencyMs: expect.any(Number) as number, alert: "report_not_emailed" });
+        expect(on.logs.at(-1)).toEqual({ route: "groups.report", status: 204, latencyMs: expect.any(Number) as number, alert: "report_not_emailed", reason });
       }
     });
   });

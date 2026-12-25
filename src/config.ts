@@ -80,6 +80,8 @@ export interface Config {
   cronSecret: string | undefined;
   /** The key for wave notifications: set only when both `APNS_KEY` and `APNS_KEY_ID` are. The team id is `appId`'s. */
   apnsKey: { key: string; keyId: string; teamId: string } | undefined;
+  /** For emailing Jordan about a report: set only when both `RESEND_API_KEY` and `REPORTS_EMAIL_TO` are. */
+  reportEmail: { apiKey: string; to: string } | undefined;
 }
 
 /** The coach's subscription products (steady: `SteadySubscriptionIds`). */
@@ -148,6 +150,12 @@ function inAppPurchaseKey(env: Env): Config["inAppPurchaseKey"] {
   return { privateKey, keyId, issuerId };
 }
 
+function reportEmail(env: Env): Config["reportEmail"] {
+  const apiKey = nonEmpty(env.RESEND_API_KEY);
+  const to = nonEmpty(env.REPORTS_EMAIL_TO);
+  return apiKey === undefined || to === undefined ? undefined : { apiKey, to };
+}
+
 /** Whether `APNS_KEY` is usable is checked on the first notification, so a bad one breaks nothing else. */
 function apnsKey(env: Env, appId: string): Config["apnsKey"] {
   const key = nonEmpty(env.APNS_KEY);
@@ -205,5 +213,6 @@ export function readConfig(env: Env): Config {
     groupsInviteKey: nonEmpty(env.GROUPS_INVITE_KEY),
     cronSecret: nonEmpty(env.CRON_SECRET),
     apnsKey: apnsKey(env, appId),
+    reportEmail: reportEmail(env),
   };
 }
