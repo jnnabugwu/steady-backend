@@ -22,6 +22,8 @@ The groups tests need a real Postgres: set `GROUPS_TEST_DATABASE_URL` (README, "
 Without it `npm test` skips them locally, so a pass doesn't cover Groups. `npm run try:groups` walks
 through Groups over HTTP on this machine.
 
+`npm run reports` changes real people's data in Production (README, "Handling reports"). Jordan runs it, not you.
+
 These cost money or need secrets, so run them only when asked: `npm run eval`,
 `npm run eval:food`, `npm run smoke`.
 

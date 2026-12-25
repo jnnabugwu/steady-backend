@@ -1,3 +1,4 @@
+import type pg from "pg";
 import { inTransaction, type GroupsDb, type Queryable } from "./db.js";
 import { dayOf } from "./days.js";
 import type { GroupId, MemberId } from "./ids.js";
@@ -60,13 +61,25 @@ export async function deleteMember(db: GroupsDb, id: MemberId, { onlyIfGoneOn }:
       [id, onlyIfGoneOn === undefined ? null : dayOf(onlyIfGoneOn), MEMBER_KEPT_MONTHS],
     );
     if (member.rowCount !== 1) return false;
-    const { rows } = await client.query<{ id: GroupId }>(
-      `select id from groups where id in (select group_id from memberships where member_id = $1)
-       order by id for update`,
-      [id],
-    );
-    await takeOut(client, id, rows.map((row) => row.id));
-    await client.query("delete from members where id = $1", [id]);
+    await removeMember(client, id);
     return true;
   });
+}
+
+/** `deleteMember`, in a transaction that has their row locked. The groups they were in. */
+export async function removeMember(client: pg.PoolClient, id: MemberId): Promise<GroupId[]> {
+  const { rows } = await client.query<{ id: GroupId }>(
+    `select id from groups where id in (select group_id from memberships where member_id = $1)
+     order by id for update`,
+    [id],
+  );
+  const groupIds = rows.map((row) => row.id);
+  await takeOut(client, id, groupIds);
+  await client.query("delete from members where id = $1", [id]);
+  return groupIds;
+}
+
+/** Whether their name was changed after a report, and they haven't chosen another. */
+export async function wasNameReset(db: Queryable, id: MemberId): Promise<boolean> {
+  return (await db.query("select 1 from members where id = $1 and name_reset", [id])).rowCount === 1;
 }

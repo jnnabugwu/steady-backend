@@ -17,6 +17,8 @@ if (skipWithoutPostgres) process.stderr.write("GROUPS_TEST_DATABASE_URL is not s
 
 export interface TestDatabase {
   db: GroupsDb;
+  /** For a command that opens it itself. */
+  url: string;
   drop(): Promise<void>;
 }
 
@@ -40,6 +42,7 @@ export async function createTestDatabase({ migrated = true } = {}): Promise<Test
   if (migrated) await migrate(db);
   return {
     db,
+    url: own.href,
     async drop() {
       await db.end();
       await asAdmin(`drop database ${name} with (force)`);

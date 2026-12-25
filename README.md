@@ -454,7 +454,7 @@ Production deployments are public; App Attest is what protects them.
 
 Decision: steady `docs/technical_decisions.md`, "Groups: a few friends, a small server, no
 sign-up", "Groups: privacy, reports and bans" and "Groups: inactivity, handover and the rules
-screen". Push notifications (#28) and the commands for handling reports aren't built yet.
+screen". Push notifications (#28) aren't built yet.
 
 ### Members
 
@@ -474,7 +474,7 @@ A member is a name, a random id and a 256-bit secret. There's no email, password
   received. Groups they ran are handed on ([Going](#going)).
   A report they sent stays, without saying who sent it. Reports about them go.
 - **A ban** deletes the member the same way and keeps only their secret's SHA-256, the day and
-  the reason, for a year. The check is here; the command that bans someone isn't built yet.
+  the reason, for a year. Jordan bans from [a report](#handling-reports).
 - **Name rules:** trimmed, 1 to 24 Unicode code points, something visible, no control or
   invisible formatting characters, and not on a short list of blocked words
   (`src/groups/name.ts`).
@@ -526,13 +526,17 @@ A group:
   "youRunIt": true,
   "inactiveMonths": 2,
   "members": [{ "memberId": "<uuid>", "name": "Maya", "runsGroup": true }],
-  "running": { "inviteExpiresAt": "<ISO 8601>", "nextMemberId": null, "tookOver": false }
+  "running": { "inviteExpiresAt": "<ISO 8601>", "nextMemberId": null, "tookOver": false, "nameReset": false }
 }
 ```
 
 Members are longest-standing first. `running` is there only for whoever runs the group:
 `inviteExpiresAt` is `null` with no working invite, `nextMemberId` is who takes over, and `tookOver` means
-they haven't been told "You run this group now." yet.
+they haven't been told "You run this group now." yet. `nameReset` means the group's name was changed to "Group"
+after a report: say "This group's name was changed after a report. Choose another one." Renaming ends it.
+
+`GET /api/groups` also has `"nameReset": true` when this person's own name was changed to "Friend" after a report, and
+only then: say "Your name was changed after a report. Choose another one." `PATCH /api/groups/members/me` ends it.
 
 `GET /api/groups` also has `"leftGroups": [{"groupId", "name", "inactiveMonths"}]` when the clean-up took
 this person out of a group for being away, and only then. Say "You haven't opened Steady in 2 months, so you're
@@ -622,6 +626,28 @@ no email service has been chosen, so nobody is told. Until then the log line has
 `alert: "report_not_emailed"`, as when an email fails or takes over 2 seconds. The report is stored either way, in
 `reports`. Reports are handled in the database by hand until there are commands for it. Set `handled_on`, or
 the report is never deleted.
+
+### Handling reports
+
+Jordan's commands, run on a Mac. No endpoint does any of this. `vercel env run` passes the database address to the
+command, so it's never saved on the Mac:
+
+```sh
+vercel env run -e production -- npm run reports -- list
+```
+
+| Command | What it does |
+|---|---|
+| `list` | The reports waiting, oldest first. |
+| `show <report>` | One report, with the name as it was and as it is now. |
+| `dismiss <report>` | Closes it. |
+| `reset-name <report>` | Changes the name to "Friend" or "Group" (`nameReset`), and closes every waiting report of that name. |
+| `ban <report>` | Bans the reported person, or whoever runs the reported group now, who may not have named it. It turns off the invites of every group they were in. |
+| `lift-ban <code>` | Undoes a ban, from the `appealCode` they quote. What was deleted doesn't come back. |
+
+`<report>` is the id, or how it starts. Each command first says which database it's on. The last three ask before
+changing anything, and do nothing if what they showed has changed since. A closed report is deleted after 30 days.
+A ban deletes the reports about that person. A report about a group's name stays waiting until the name changes.
 
 ### The daily clean-up
 
