@@ -13,3 +13,12 @@ export const INACTIVE_MONTHS = [1, 2, 3] as const;
  * change here without an app update.
  */
 export const groupLimit = (): number => 3;
+
+/** How long stones and waves are kept: 8 weeks. */
+export const KEPT_DAYS = 56;
+
+/** A member with no requests for this long is deleted, in a group or not. */
+export const MEMBER_KEPT_MONTHS = 6;
+
+/** How long a report is kept once someone has dealt with it. */
+export const HANDLED_REPORT_KEPT_DAYS = 30;

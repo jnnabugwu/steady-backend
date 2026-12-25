@@ -25,6 +25,7 @@ export const ERROR_CODES = [
   "group_full",
   "invite_invalid",
   "confirm_inactivity",
+  "cron_auth_failed",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -50,6 +51,7 @@ export const HTTP_STATUS: Record<ErrorCode, number> = {
   group_full: 409, // the code works, but there's no place left
   invite_invalid: 404, // wrong, expired or turned off: never says which
   confirm_inactivity: 409, // the shorter time takes people out; comes with `wouldLeave`
+  cron_auth_failed: 401, // the daily clean-up, asked for by anyone but Vercel's cron
 };
 
 export type StopReason = "end_turn" | "max_tokens";

@@ -70,8 +70,24 @@ async function groupFor(db: Queryable, memberId: MemberId, groupId: GroupId, now
   return { ok: true, group };
 }
 
-const lockMember = async (client: pg.PoolClient, id: MemberId): Promise<boolean> =>
+export const lockMember = async (client: pg.PoolClient, id: MemberId): Promise<boolean> =>
   (await client.query("select 1 from members where id = $1 for update", [id])).rowCount === 1;
+
+/**
+ * Locks two people's rows and says whether they're in a group together. Neither
+ * can leave, or be removed, until the transaction ends. In id order, so two
+ * people doing this to each other can't deadlock.
+ */
+export async function lockTogether(client: pg.PoolClient, one: MemberId, other: MemberId): Promise<boolean> {
+  if (one === other) return false;
+  await client.query("select 1 from members where id in ($1, $2) order by id for update", [one, other]);
+  // Asked after the lock, so it sees whoever has just gone.
+  const { rowCount } = await client.query(
+    "select 1 from memberships a join memberships b using (group_id) where a.member_id = $1 and b.member_id = $2 limit 1",
+    [one, other],
+  );
+  return rowCount === 1;
+}
 
 /** Locks the group if `memberId` is in it. A group they aren't in looks the same as one that doesn't exist. */
 async function lockGroup(client: pg.PoolClient, groupId: GroupId, memberId: MemberId): Promise<{ ownerId: MemberId; inactiveMonths: number } | null> {
@@ -85,13 +101,13 @@ async function lockGroup(client: pg.PoolClient, groupId: GroupId, memberId: Memb
   return { ownerId: group.owner_id, inactiveMonths: group.inactive_months };
 }
 
-const isIn = async (db: Queryable, groupId: GroupId, memberId: MemberId): Promise<boolean> =>
+export const isIn = async (db: Queryable, groupId: GroupId, memberId: MemberId): Promise<boolean> =>
   (await db.query("select 1 from memberships where group_id = $1 and member_id = $2", [groupId, memberId])).rowCount === 1;
 
 const countMembers = async (db: Queryable, groupId: GroupId): Promise<number> =>
   (await db.query<{ n: number }>("select count(*)::int as n from memberships where group_id = $1", [groupId])).rows[0]?.n ?? 0;
 
-const countGroups = async (db: Queryable, memberId: MemberId): Promise<number> =>
+export const countGroups = async (db: Queryable, memberId: MemberId): Promise<number> =>
   (await db.query<{ n: number }>("select count(*)::int as n from memberships where member_id = $1", [memberId])).rows[0]?.n ?? 0;
 
 /** Makes a group run by `memberId`, its only member so far. */
@@ -123,6 +139,8 @@ export function joinGroup(db: GroupsDb, memberId: MemberId, codeHash: Buffer, no
     if ((await countGroups(client, memberId)) >= groupLimit()) return refuse("group_limit");
     if ((await countMembers(client, groupId)) >= GROUP_SIZE) return refuse("group_full");
     await client.query("insert into memberships (group_id, member_id, joined_at) values ($1, $2, $3)", [groupId, memberId, now]);
+    // They're back, so there's nothing to tell them about having gone.
+    await client.query("delete from left_groups where member_id = $1 and group_id = $2", [memberId, groupId]);
     return groupFor(client, memberId, groupId, now);
   });
 }

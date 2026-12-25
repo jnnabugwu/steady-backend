@@ -1,6 +1,7 @@
 import { readConfig, type Config } from "../../src/config.js";
 import { appStoreVerifier, type Deps } from "../../src/deps.js";
 import type { GroupsDb } from "../../src/groups/db.js";
+import type { ReportNotifier } from "../../src/groups/reports.js";
 import type { SubscriptionStatusSource } from "../../src/subscription/subscription.js";
 import type { LogEntry } from "../../src/log.js";
 import { MemoryStore } from "../../src/store/memory.js";
@@ -27,6 +28,7 @@ export function testConfig(env: Record<string, string> = {}): Config {
     COACH_ENABLED: "true",
     GROUPS_ENABLED: "true",
     GROUPS_INVITE_KEY: "invite-key-for-tests-not-a-real-one",
+    CRON_SECRET: "cron-secret-for-tests",
     ANTHROPIC_API_KEY: "test-key-not-real",
     APP_ATTEST_ENV: "development",
     VERCEL_ENV: "preview",
@@ -48,6 +50,8 @@ export function makeDeps(
     now?: Date;
     /** A real Postgres (`test/helpers/postgres.ts`). Without it, touching the groups database fails the test. */
     groupsDb?: GroupsDb;
+    /** Default: none, as in Production. */
+    reportNotifier?: ReportNotifier;
   } = {},
 ): TestDeps {
   const config = testConfig(options.env);
@@ -69,6 +73,7 @@ export function makeDeps(
       if (options.groupsDb === undefined) throw new Error("this test has no groups database");
       return options.groupsDb;
     },
+    ...(options.reportNotifier === undefined ? {} : { reportNotifier: options.reportNotifier }),
     appleRoots: options.roots ?? [],
     now: () => clock.now,
     randomBytes: (size) => {

@@ -55,7 +55,7 @@ describe.skipIf(skipWithoutPostgres)("groups and membership (Postgres)", () => {
   });
   afterAll(() => pg?.drop());
   beforeEach(async () => {
-    await pg.db.query("truncate members, groups, memberships, invites, stones, waves, reports, bans");
+    await pg.db.query("truncate members, groups, memberships, invites, stones, waves, reports, bans, left_groups");
     deps = makeDeps({ groupsDb: pg.db });
   });
 
@@ -257,8 +257,9 @@ describe.skipIf(skipWithoutPostgres)("groups and membership (Postgres)", () => {
         await other.query("select 1 from groups where id = $1 for update", [groupId]);
         await other.query(sql, values);
         const joining = join(who, code);
+        // Not from `other`: a transaction sees the same activity until it ends.
         await expect
-          .poll(async () => (await other.query("select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'")).rowCount)
+          .poll(async () => (await pg.db.query("select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'")).rowCount)
           .toBe(1);
         await other.query("commit");
         return await joining;
@@ -416,7 +417,7 @@ describe.skipIf(skipWithoutPostgres)("groups and membership (Postgres)", () => {
           "select 1 from groups g where not exists (select 1 from memberships m where m.group_id = g.id and m.member_id = g.owner_id)",
         );
         expect(rows).toEqual([]);
-        await pg.db.query("truncate members, groups, memberships, invites, stones, waves, reports, bans");
+        await pg.db.query("truncate members, groups, memberships, invites, stones, waves, reports, bans, left_groups");
       }
     });
   });

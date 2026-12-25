@@ -453,8 +453,8 @@ Production deployments are public; App Attest is what protects them.
 ## Groups
 
 Decision: steady `docs/technical_decisions.md`, "Groups: a few friends, a small server, no
-sign-up", and "Groups: privacy, reports and bans". So far there are members, groups, invites and membership. The tables for stones,
-waves, reports and bans exist, and their endpoints come next (#27).
+sign-up", "Groups: privacy, reports and bans" and "Groups: inactivity, handover and the rules
+screen". Push notifications (#28) and the commands for handling reports aren't built yet.
 
 ### Members
 
@@ -474,7 +474,7 @@ A member is a name, a random id and a 256-bit secret. There's no email, password
   received. Groups they ran are handed on ([Going](#going)).
   A report they sent stays, without saying who sent it. Reports about them go.
 - **A ban** deletes the member the same way and keeps only their secret's SHA-256, the day and
-  the reason, for a year. The check is here; the command that bans someone comes with #27.
+  the reason, for a year. The check is here; the command that bans someone isn't built yet.
 - **Name rules:** trimmed, 1 to 24 Unicode code points, something visible, no control or
   invisible formatting characters, and not on a short list of blocked words
   (`src/groups/name.ts`).
@@ -534,13 +534,18 @@ Members are longest-standing first. `running` is there only for whoever runs the
 `inviteExpiresAt` is `null` with no working invite, `nextMemberId` is who takes over, and `tookOver` means
 they haven't been told "You run this group now." yet.
 
+`GET /api/groups` also has `"leftGroups": [{"groupId", "name", "inactiveMonths"}]` when the clean-up took
+this person out of a group for being away, and only then. Say "You haven't opened Steady in 2 months, so you're
+no longer in this group. You can rejoin with an invite.", then send `POST /api/groups/left-seen`.
+Rejoining also ends it. Leaving, and being removed by someone, don't put anything there.
+
 **Changes** (any of these, all applied or none):
 
 - `name`: 1 to 40 characters, by the member name rules.
 - `inactiveMonths`: 1, 2 or 3; a new group has 2. If a shorter time would take people out, the
   answer is `confirm_inactivity` with how many, and nothing changes. Ask, then send it again with
   `"confirmedLeaving": <that number>`. If it's more people by then, it asks again. The daily
-  clean-up (#27) takes them out, not this request.
+  [clean-up](#the-daily-clean-up) takes them out, not this request.
 - `nextMemberId`: someone in the group, or `null` for no choice.
 - `tookOverSeen`: `true`, once the app has shown that they run it now.
 
@@ -567,11 +572,83 @@ address. Redis holds the address only as a keyed hash that changes daily. Codes 
 
 #### Going
 
-However someone goes (leaving, being removed or deleting their data), their membership goes at once,
+However someone goes (leaving, being removed, being away too long or deleting their data), their membership goes at once,
 and with their last group their stones and waves are deleted. Removing someone turns off the
 invite. If they ran the group, it passes to the person they picked, or else the longest-standing
 member, and the invite is turned off. The last person out deletes the group. All of it is `takeOut`
 in `src/groups/groups.ts`.
+
+### Stones, waves and reports
+
+All with the member headers, and with ids in the body.
+
+| Request | Body | Success |
+|---|---|---|
+| `PUT /api/groups/stones` | `{"start": "2026-10-30", "days": {"2026-10-30": "logged", "2026-11-02": "partial"}}` | `204` |
+| `POST /api/groups/week` | `{"groupId", "start": "2026-10-30"}` | `200 {"start", "members": [{"memberId", "name", "days": {"2026-11-02": "partial"}}]}` |
+| `POST /api/groups/waves` | `{"memberId", "day": "2026-11-02"}` | `204` |
+| `GET /api/groups/waves?day=2026-11-02` | none | `200 {"waves": [{"memberId", "name", "groupIds": ["<uuid>"]}]}` |
+| `POST /api/groups/report` | `{"memberId", "reason"}` or `{"groupId", "reason"}` | `204` |
+| `POST /api/groups/left-seen` | `{"groupId"}` | `204` |
+
+**Days** are the person's own calendar days, `yyyy-mm-dd`. The server doesn't know their time zone, so
+"the future" starts after the day it is 14 hours ahead of UTC, the furthest ahead anywhere.
+
+**Sending a week.** `start` is a Friday, and the stored Friday to Thursday week becomes exactly `days`: a day
+left out loses its stone, and sending the same week again changes nothing. A day is `logged` or `partial`.
+`skipped`, any other value or field, a `start` that isn't a Friday, a day outside the week or in the
+future, and a week that began more than 8 weeks ago are all `bad_request`, and nothing changes. The log's
+`reason` says which. Someone in no group gets `group_not_found`: reload the groups.
+
+**Reading a group's week.** Longest-standing first. A day with no stone isn't there, whether it was
+skipped or never answered. Each person's stones start on the day they joined that group, for everyone
+reading. The server takes that day from the time zone furthest ahead, the latest it can have been. So it never shows a
+day from before they joined, and it can hide the day they joined: in New York, someone who joins after 5 or
+6 AM shows from the next day.
+
+**Waves.** One a day from one person to another, however many groups they share. `day` is the sender's own
+today, and has to be today somewhere. A second one is `204` too, and does nothing. Waving at yourself or
+at anyone not in a group with you is `member_not_in_group`. Reading gives the waves for the `day` asked for, from
+people still in a group with you; `groupIds` are the groups you share. For friends in other time
+zones, whose today can be your yesterday, ask for the day before as well.
+
+**Reports.** `reason` is `offensive_name`, `impersonation`, `bothering_me` or `other`, with no free text. Only
+about someone in a group with you (else `member_not_in_group`) or a group you're in (else `group_not_found`). It
+stores the name as it was. The same report again, while the first is waiting, is `204` and stores nothing.
+
+Each stored report goes to `reportNotifier` (`src/deps.ts`), with only its id and reason. **It isn't set up:**
+no email service has been chosen, so nobody is told. Until then the log line has
+`alert: "report_not_emailed"`, as when an email fails or takes over 2 seconds. The report is stored either way, in
+`reports`. Reports are handled in the database by hand until there are commands for it. Set `handled_on`, or
+the report is never deleted.
+
+### The daily clean-up
+
+`GET /api/groups/clean-up`, from Vercel's cron (`vercel.json`), once a day some time after 09:00 UTC. It needs
+`Authorization: Bearer <CRON_SECRET>`, which Vercel sends; anything else is `401` `cron_auth_failed`, and with
+no usable `CRON_SECRET` it's `500` for everyone. It:
+
+- deletes stones and waves more than 8 weeks old, expired invites, reports 30 days after `handled_on`, bans after a year,
+  and `leftGroups` notices after 6 months;
+- deletes members with no requests for 6 months;
+- takes people out of each group they've been away from for its 1, 2 or 3 months, whoever runs it
+  included. The invite stays on unless the group changes hands.
+
+Any groups request counts as being here, and is recorded by UTC day. Each person is handled in a transaction
+that locks their row and checks again, so someone who has just opened Steady stays. It works from
+dates alone, so a late, repeated or missed run does no harm, and Vercel doesn't retry one. It stops after 40 seconds
+(`alert: "clean_up_unfinished"`) and the next run carries on.
+
+With `GROUPS_ENABLED` off it still deletes by date, but takes nobody out and deletes no member, because
+nobody can show they're here. If it's off for weeks, people can be past their time when it comes back on,
+and the next run takes them out unless they open Steady first.
+
+### One function for several paths
+
+Every file under `api/` is a Vercel function, and the Hobby plan allows 12 in a deployment. There are 11. The
+paths in the two sections above share `api/groups/index.ts`: `vercel.json` rewrites them there, and it
+picks the handler by the path that was asked for (`SHARED_ENDPOINTS` in `src/handlers/groups.ts`). New groups
+endpoints go the same way. `test/groups-api.test.ts` checks the table, the rewrites and the count.
 
 ### A member and an attest key are never together
 
@@ -607,7 +684,7 @@ Never edit a migration that has been applied; add the next number.
 
 `npm run try:groups` needs only a Postgres on your machine (`GROUPS_TEST_DATABASE_URL`, or
 `postgres://localhost/postgres`). It starts a local server, takes three made-up people through starting,
-joining, managing and leaving a group, prints each answer, and drops the database it made. It
+joining, managing and leaving a group, stones, waves, a report and the clean-up, prints each answer, and drops the database it made. It
 doesn't cover App Attest, Upstash, Neon or Vercel's routing; a TestFlight build does.
 
 ## Server-owned instructions
@@ -902,9 +979,9 @@ unusable), `store` (Redis failed), a Postgres or Node error code (`42P01`, `ECON
 instead. Never the error's message: Upstash's quotes the whole Redis command.
 
 Groups lines (every route starting `groups.`) have only the route, status, latency, error code and
-reason.
+reason, and `alert` (`report_not_emailed`, `clean_up_unfinished`).
 
-**Never logged:** a group member's name, secret, id or appeal code, a group's name or id, an invite code, an IP address, an attested key's hash on a groups line, request or response bodies, the week context, turns, reply text, a
+**Never logged:** a group member's name, secret, id or appeal code, a group's name or id, an invite code, a report's id or what it says, an IP address, an attested key's hash on a groups line, request or response bodies, the week context, turns, reply text, a
 meal's text or photo, an estimate's items, its `requestId`, the raw key id, attestation or assertion bytes, challenges, the bypass token, signed transactions
 or transaction ids, or upstream error messages (they can quote a request). `test/reply.test.ts` and
 `test/food-estimate.test.ts` check a request's secrets don't appear in its log line.
@@ -950,6 +1027,7 @@ lists the names.
 | `GROUPS_INVITE_KEY` | `openssl rand -base64 32` (Sensitive). Changing it turns every invite off | unset | any 32 characters or more, never the production one |
 | `GROUPS_JOIN_MEMBER_DAILY_LIMIT` | unset (`20`) | same | same |
 | `GROUPS_JOIN_ADDRESS_DAILY_LIMIT` | unset (`100`) | same | same |
+| `CRON_SECRET` | `openssl rand -hex 32` (Sensitive). Vercel sends it with the [daily clean-up](#the-daily-clean-up) | unset: crons run in Production only | any 16 characters or more |
 
 - `BRAINTRUST_API_KEY` is **never** set in Vercel. It's only for running evals from your own
   machine (`evals/`), in your shell or a local `.env`. The proxy sends nothing to Braintrust:
@@ -1050,6 +1128,6 @@ and every PR, with a throwaway Postgres 16 for the groups tests. It has no secre
 
 ## Secrets
 
-`ANTHROPIC_API_KEY`, `GROUPS_DATABASE_URL` and the Upstash variables live in the Vercel project's environment
+`ANTHROPIC_API_KEY`, `GROUPS_DATABASE_URL`, `CRON_SECRET` and the Upstash variables live in the Vercel project's environment
 variables only. For local development, `vercel env pull .env.local`; `.env*` files (except
 `.env.example`) and `.vercel/` are gitignored. Never commit a key.

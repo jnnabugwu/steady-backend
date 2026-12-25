@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { HEADERS } from "../src/auth.js";
 import type { Deps } from "../src/deps.js";
 import { MEMBER_HEADERS } from "../src/groups/auth.js";
+import { latestToday } from "../src/groups/days.js";
 import * as groups from "../src/handlers/groups.js";
 import { makeDeps } from "../test/helpers/harness.js";
 import { createTestDatabase } from "../test/helpers/postgres.js";
@@ -32,6 +33,9 @@ const routes: Record<string, (request: Request, deps: Deps) => Promise<Response>
   "POST /api/groups/leave": groups.handleLeaveGroup,
   "POST /api/groups/remove": groups.handleRemoveFromGroup,
 };
+for (const [path, methods] of Object.entries(groups.SHARED_ENDPOINTS)) {
+  for (const [method, endpoint] of Object.entries(methods)) if (endpoint !== undefined) routes[`${method} ${path}`] = endpoint.handle;
+}
 
 const database = await createTestDatabase();
 const deps: Deps = { ...makeDeps({ groupsDb: database.db }), now: () => new Date(), randomBytes: (size) => new Uint8Array(randomBytes(size)) };
@@ -44,7 +48,7 @@ const server = createServer((incoming, outgoing) => {
       headers: incoming.headers as Record<string, string>,
       ...(chunks.length === 0 ? {} : { body: Buffer.concat(chunks) }),
     });
-    const handler = routes[`${incoming.method} ${incoming.url}`];
+    const handler = routes[`${incoming.method} ${new URL(request.url).pathname}`];
     const response = handler === undefined ? new Response(null, { status: 404 }) : await handler(request, deps);
     outgoing.writeHead(response.status, Object.fromEntries(response.headers)).end(Buffer.from(await response.arrayBuffer()));
   })();
@@ -62,8 +66,12 @@ interface Group {
 }
 
 let failures = 0;
-async function step<T>(what: string, expected: number, method: string, path: string, who: Member | null, body?: unknown): Promise<T> {
-  const auth: Record<string, string> = who === null ? { [HEADERS.devBypass]: token } : { [MEMBER_HEADERS.id]: who.memberId, [MEMBER_HEADERS.secret]: who.secret };
+const check = (what: string, ok: boolean) => {
+  if (!ok) failures++;
+  console.log(`${ok ? "ok  " : "FAIL"} ${what}`);
+};
+async function step<T>(what: string, expected: number, method: string, path: string, who: Member | "cron" | null, body?: unknown): Promise<T> {
+  const auth: Record<string, string> = who === "cron" ? { authorization: `Bearer ${deps.config.cronSecret}` } : who === null ? { [HEADERS.devBypass]: token } : { [MEMBER_HEADERS.id]: who.memberId, [MEMBER_HEADERS.secret]: who.secret };
   const response = await fetch(`${base}/api/groups${path}`, {
     method,
     headers: { "content-type": "application/json", ...auth },
@@ -92,9 +100,36 @@ try {
   await step("Sam tries the old code: refused", 404, "POST", "/join", sam, { code });
   await step("Maya leaves", 204, "POST", "/leave", maya, { groupId });
   const { groups: hers } = await step<{ groups: Group[] }>("Ana looks at her groups", 200, "GET", "", ana);
-  const handedOn = hers.length === 1 && hers[0]?.members.length === 1 && hers[0].members[0]?.runsGroup === true;
-  if (!handedOn) failures++;
-  console.log(`${handedOn ? "ok  " : "FAIL"} Ana runs it now`);
+  check("Ana runs it now", hers.length === 1 && hers[0]?.members.length === 1 && hers[0].members[0]?.runsGroup === true);
+
+  const again = await step<{ code: string }>("Ana makes an invite", 201, "POST", "/invite", ana, { groupId, on: true });
+  await step("Sam joins again", 200, "POST", "/join", sam, { code: again.code });
+  // The day it's furthest ahead of UTC: the first one Sam's friends can see.
+  const today = latestToday(new Date());
+  const start = new Date(Date.parse(today) - ((new Date(today).getUTCDay() + 2) % 7) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  interface Week {
+    members: { name: string; days: Record<string, string> }[];
+  }
+  const samsDays = async () =>
+    (await step<Week>("Ana reads the group's week", 200, "POST", "/week", ana, { groupId, start })).members.find((m) => m.name === "Sam")?.days;
+  await step("Sam sends his week", 204, "PUT", "/stones", sam, { start, days: { [today]: "logged" } });
+  check("Ana sees Sam's stone", (await samsDays())?.[today] === "logged");
+  await step("Sam sends it with a skipped day: refused", 400, "PUT", "/stones", sam, { start, days: { [today]: "skipped" } });
+  await step("Sam clears it", 204, "PUT", "/stones", sam, { start, days: {} });
+  check("the stone is gone", Object.keys((await samsDays()) ?? { none: "" }).length === 0);
+  await step("Ana waves at Sam", 204, "POST", "/waves", ana, { memberId: sam.memberId, day: today });
+  await step("and again the same day", 204, "POST", "/waves", ana, { memberId: sam.memberId, day: today });
+  await step("Ana waves at Maya, who left: refused", 404, "POST", "/waves", ana, { memberId: maya.memberId, day: today });
+  const { waves } = await step<{ waves: { name: string }[] }>("Sam looks at today's waves", 200, "GET", `/waves?day=${today}`, sam);
+  check("one, from Ana", waves.length === 1 && waves[0]?.name === "Ana");
+  await step("Sam reports the group's name", 204, "POST", "/report", sam, { groupId, reason: "offensive_name" });
+  await step("Sam tries to run the clean-up: refused", 401, "GET", "/clean-up", sam);
+  await database.db.query("update members set last_seen_on = last_seen_on - 80 where id = $1", [sam.memberId]);
+  await step("80 days without Sam later, the daily clean-up runs", 204, "GET", "/clean-up", "cron");
+  const back = await step<{ groups: Group[]; leftGroups?: { inactiveMonths: number }[] }>("Sam opens Steady", 200, "GET", "", sam);
+  check("he's out of the group, and told why", back.groups.length === 0 && back.leftGroups?.[0]?.inactiveMonths === 2);
+  await step("Sam has seen it", 204, "POST", "/left-seen", sam, { groupId });
+
   for (const [name, who] of Object.entries({ Maya: maya, Sam: sam, Ana: ana })) await step(`${name} deletes their data`, 204, "DELETE", "/members/me", who);
 } catch (error) {
   failures++;

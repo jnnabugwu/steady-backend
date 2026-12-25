@@ -1,9 +1,12 @@
+import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { toBase64Url } from "../attest/bytes.js";
+import { sha256, toBase64Url, utf8 } from "../attest/bytes.js";
 import { authenticateReply } from "../auth.js";
-import { ConfigError, GROUPS_INVITE_KEY_MIN_LENGTH } from "../config.js";
+import { ConfigError, CRON_SECRET_MIN_LENGTH, GROUPS_INVITE_KEY_MIN_LENGTH } from "../config.js";
 import type { GroupsDeps } from "../deps.js";
 import { authenticateMember, hashSecret, type MemberAuthResult } from "../groups/auth.js";
+import { cleanUp, forgetLeftGroup, listLeftGroups } from "../groups/clean-up.js";
+import { checkWeek, checkWeekDays, Day, isTodaySomewhere, latestToday } from "../groups/days.js";
 import { failureReason } from "../failure.js";
 import {
   changeGroup,
@@ -21,6 +24,9 @@ import { hashAddress, hashInviteCode, readInviteCode } from "../groups/invites.j
 import { groupLimit, INACTIVE_MONTHS } from "../groups/limits.js";
 import { createMember, deleteMember, renameMember } from "../groups/members.js";
 import { checkName, GROUP_NAME_MAX } from "../groups/name.js";
+import { createReport, REPORT_REASONS, tellNotifier, type ReportTarget } from "../groups/reports.js";
+import { readWeek, replaceWeek, STONE_STATES } from "../groups/stones.js";
+import { listWaves, sendWave } from "../groups/waves.js";
 import { HTTP_STATUS, jsonError, jsonResponse, readBody, type ErrorCode } from "../http.js";
 import type { GroupsRoute, LogEntry } from "../log.js";
 import { checkJoinLimits, checkMemberCreateLimits, checkMemberLimit, refundCounts, utcDay, type LimitResult } from "../rate-limit.js";
@@ -33,15 +39,17 @@ const MAX_BODY_BYTES = 2 * 1024;
  * for a member, and none for the attested key (`key`): the coach logs that
  * key's hash, so it must never appear next to anything about a group.
  */
-type GroupsLogFields = Pick<LogEntry, "code" | "reason">;
+type GroupsLogFields = Pick<LogEntry, "code" | "reason" | "alert">;
 
 type Reject = (code: ErrorCode, reason?: string, limit?: LimitResult & { ok: false }) => Response;
+/** Puts `alert` on the log line of a request that worked. */
+type Alert = (alert: "report_not_emailed" | "clean_up_unfinished") => void;
 
 /** The kill switch, the one log line and unexpected failures, the same for every groups endpoint. */
 async function groupsRequest(
   route: GroupsRoute,
   deps: GroupsDeps,
-  handle: (reject: Reject) => Promise<Response>,
+  handle: (reject: Reject, alert: Alert) => Promise<Response>,
   { evenWhenOff = false } = {},
 ): Promise<Response> {
   const started = Date.now();
@@ -50,9 +58,12 @@ async function groupsRequest(
     fields = { code, ...(reason === undefined ? {} : { reason }) };
     return jsonError(code, limit, HTTP_STATUS[code]);
   };
+  const alert: Alert = (what) => {
+    fields = { alert: what };
+  };
   let response: Response;
   try {
-    response = deps.config.groupsEnabled || evenWhenOff ? await handle(reject) : reject("groups_disabled");
+    response = deps.config.groupsEnabled || evenWhenOff ? await handle(reject, alert) : reject("groups_disabled");
   } catch (error) {
     response = reject("server_error", failureReason(error));
   }
@@ -169,14 +180,14 @@ function memberRequest<T>(
   request: Request,
   deps: GroupsDeps,
   schema: z.ZodType<T> | null,
-  handle: (memberId: MemberId, body: T, reject: Reject) => Promise<Response>,
+  handle: (memberId: MemberId, body: T, reject: Reject, alert: Alert) => Promise<Response>,
 ): Promise<Response> {
-  return groupsRequest(route, deps, async (reject) => {
+  return groupsRequest(route, deps, async (reject, alert) => {
     const auth = await authenticateMember(request, deps);
     if (!auth.ok) return refuseMember(auth, reject);
     const limit = await checkMemberLimit(deps.store(), auth.memberId, deps.config, deps.now());
     if (!limit.ok) return reject("rate_limited", limit.scope, limit);
-    if (schema === null) return handle(auth.memberId, undefined as T, reject);
+    if (schema === null) return handle(auth.memberId, undefined as T, reject, alert);
     const body = await readBody(request, MAX_BODY_BYTES);
     if (body === null) return reject("bad_request", "too_large");
     let json: unknown;
@@ -186,7 +197,7 @@ function memberRequest<T>(
       return reject("bad_request", "json");
     }
     const parsed = schema.safeParse(json);
-    return parsed.success ? handle(auth.memberId, parsed.data, reject) : reject("bad_request", "schema");
+    return parsed.success ? handle(auth.memberId, parsed.data, reject, alert) : reject("bad_request", "schema");
   });
 }
 
@@ -208,11 +219,18 @@ function inviteKey(deps: GroupsDeps): string {
   return key;
 }
 
-/** `GET /api/groups`: the groups you're in, and how many you can be in. */
+/**
+ * `GET /api/groups`: the groups you're in, and how many you can be in. Also
+ * `leftGroups`, if you were taken out of any for being away and the app hasn't
+ * said so yet.
+ */
 export function handleListGroups(request: Request, deps: GroupsDeps): Promise<Response> {
-  return memberRequest("groups.list", request, deps, null, async (memberId) =>
-    jsonResponse(200, { groupLimit: groupLimit(), groups: await listGroups(deps.groupsDb(), memberId, deps.now()) }),
-  );
+  return memberRequest("groups.list", request, deps, null, async (memberId) => {
+    const db = deps.groupsDb();
+    const groups = await listGroups(db, memberId, deps.now());
+    const leftGroups = await listLeftGroups(db, memberId);
+    return jsonResponse(200, { groupLimit: groupLimit(), groups, ...(leftGroups.length === 0 ? {} : { leftGroups }) });
+  });
 }
 
 /** `POST /api/groups` with `{name}`: starts a group. `201` with it. */
@@ -296,3 +314,112 @@ export function handleRemoveFromGroup(request: Request, deps: GroupsDeps): Promi
     return result.ok ? noContent() : refuseChange(result.code, reject);
   });
 }
+
+const StonesBody = z.strictObject({ start: Day, days: z.record(Day, z.enum(STONE_STATES)) });
+const WeekBody = z.strictObject({ groupId: GroupId, start: Day });
+const WaveBody = z.strictObject({ memberId: MemberId, day: Day });
+const reason = z.enum(REPORT_REASONS);
+const ReportBody = z.union([z.strictObject({ memberId: MemberId, reason }), z.strictObject({ groupId: GroupId, reason })]);
+
+/**
+ * `PUT /api/groups/stones` with `{start, days}`: your Friday to Thursday week,
+ * in place of what was stored. `204`. A day that isn't in `days` has no stone.
+ */
+export function handleSendStones(request: Request, deps: GroupsDeps): Promise<Response> {
+  return memberRequest("groups.stones", request, deps, StonesBody, async (memberId, { start, days }, reject) => {
+    const failure = checkWeekDays(start, Object.keys(days), deps.now());
+    if (failure !== null) return reject("bad_request", failure);
+    const result = await replaceWeek(deps.groupsDb(), memberId, start, days);
+    return result.ok ? noContent() : refuseChange(result.code, reject);
+  });
+}
+
+/** `POST /api/groups/week` with `{groupId, start}`: everyone's stones that week, each from the day they joined. */
+export function handleReadWeek(request: Request, deps: GroupsDeps): Promise<Response> {
+  return memberRequest("groups.week", request, deps, WeekBody, async (memberId, { groupId, start }, reject) => {
+    const failure = checkWeek(start, deps.now());
+    if (failure !== null) return reject("bad_request", failure);
+    const members = await readWeek(deps.groupsDb(), memberId, groupId, start);
+    return members === null ? reject("group_not_found") : jsonResponse(200, { start, members });
+  });
+}
+
+/** `POST /api/groups/waves` with `{memberId, day}`, your own today. `204`, also when you'd already waved. */
+export function handleWave(request: Request, deps: GroupsDeps): Promise<Response> {
+  return memberRequest("groups.wave", request, deps, WaveBody, async (from, { memberId: to, day }, reject) => {
+    if (!isTodaySomewhere(day, deps.now())) return reject("bad_request", "not_today");
+    const result = await sendWave(deps.groupsDb(), { from, to, day });
+    return result.ok ? noContent() : reject(result.code);
+  });
+}
+
+/** `GET /api/groups/waves?day=2026-12-24`: who waved at you that day. */
+export function handleListWaves(request: Request, deps: GroupsDeps): Promise<Response> {
+  return memberRequest("groups.waves", request, deps, null, async (memberId, _body, reject) => {
+    const day = Day.safeParse(new URL(request.url).searchParams.get("day"));
+    if (!day.success) return reject("bad_request", "schema");
+    if (day.data > latestToday(deps.now())) return reject("bad_request", "future");
+    return jsonResponse(200, { waves: await listWaves(deps.groupsDb(), memberId, day.data) });
+  });
+}
+
+/** `POST /api/groups/report` with `{memberId, reason}` or `{groupId, reason}`. `204`, whether or not the email to Jordan went. */
+export function handleReport(request: Request, deps: GroupsDeps): Promise<Response> {
+  return memberRequest("groups.report", request, deps, ReportBody, async (reporterId, body, reject, alert) => {
+    const target: ReportTarget = "memberId" in body ? { memberId: body.memberId } : { groupId: body.groupId };
+    const result = await createReport(deps.groupsDb(), reporterId, target, body.reason, deps.now());
+    if (!result.ok) return reject(result.code);
+    if (result.reportId !== null && !(await tellNotifier(deps.reportNotifier, { reportId: result.reportId, reason: body.reason }))) {
+      alert("report_not_emailed");
+    }
+    return noContent();
+  });
+}
+
+/** `POST /api/groups/left-seen` with `{groupId}`: the app has said why they're no longer in it. `204`, also when there was nothing to say. */
+export function handleLeftSeen(request: Request, deps: GroupsDeps): Promise<Response> {
+  return memberRequest("groups.left_seen", request, deps, GroupBody, async (memberId, { groupId }) => {
+    await forgetLeftGroup(deps.groupsDb(), memberId, groupId);
+    return noContent();
+  });
+}
+
+/** Hashed first, so the comparison takes as long whatever was sent. */
+const sameText = (a: string, b: string): boolean => timingSafeEqual(sha256(utf8(a)), sha256(utf8(b)));
+
+/**
+ * `GET /api/groups/clean-up`: Vercel's daily cron, and nobody else. `204`. It
+ * runs with Groups switched off too, so data still goes when it should.
+ */
+export function handleCleanUp(request: Request, deps: GroupsDeps): Promise<Response> {
+  return groupsRequest("groups.clean_up", deps, async (reject, alert) => {
+    const secret = deps.config.cronSecret;
+    if (secret === undefined || secret.length < CRON_SECRET_MIN_LENGTH) throw new ConfigError("CRON_SECRET is missing or too short");
+    if (!sameText(request.headers.get("authorization") ?? "", `Bearer ${secret}`)) return reject("cron_auth_failed");
+    const { finished } = await cleanUp(deps.groupsDb(), deps.now(), { inactivity: deps.config.groupsEnabled });
+    if (!finished) alert("clean_up_unfinished");
+    return noContent();
+  }, { evenWhenOff: true });
+}
+
+export interface Endpoint {
+  route: GroupsRoute;
+  handle: (request: Request, deps: GroupsDeps) => Promise<Response>;
+}
+
+/**
+ * The paths that share `api/groups/index.ts` instead of having a file each:
+ * every file under `api/` is a function, and the Hobby plan allows 12. Each
+ * path needs a rewrite in vercel.json (test/groups-api.test.ts checks).
+ */
+export const SHARED_ENDPOINTS: Record<string, Partial<Record<string, Endpoint>>> = {
+  "/api/groups/stones": { PUT: { route: "groups.stones", handle: handleSendStones } },
+  "/api/groups/week": { POST: { route: "groups.week", handle: handleReadWeek } },
+  "/api/groups/waves": {
+    GET: { route: "groups.waves", handle: handleListWaves },
+    POST: { route: "groups.wave", handle: handleWave },
+  },
+  "/api/groups/report": { POST: { route: "groups.report", handle: handleReport } },
+  "/api/groups/left-seen": { POST: { route: "groups.left_seen", handle: handleLeftSeen } },
+  "/api/groups/clean-up": { GET: { route: "groups.clean_up", handle: handleCleanUp } },
+};

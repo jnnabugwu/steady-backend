@@ -31,7 +31,7 @@ describe.skipIf(skipWithoutPostgres)("groups members (Postgres)", () => {
   });
   afterAll(() => pg?.drop());
   beforeEach(async () => {
-    await pg.db.query("truncate members, groups, memberships, invites, stones, waves, reports, bans");
+    await pg.db.query("truncate members, groups, memberships, invites, stones, waves, reports, bans, left_groups");
   });
 
   const depsWith = (env: Record<string, string> = {}): TestDeps =>
@@ -466,6 +466,7 @@ describe.skipIf(skipWithoutPostgres)("groups members (Postgres)", () => {
         waves: "from_member_id to_member_id day",
         reports: "id reporter_id member_id group_id reason reported_name created_at handled_on",
         bans: "secret_hash banned_on reason",
+        left_groups: "member_id group_id group_name inactive_months left_on",
         schema_migrations: "name applied_at",
       });
     });
@@ -476,7 +477,7 @@ describe.skipIf(skipWithoutPostgres)("groups members (Postgres)", () => {
       const fresh = await createTestDatabase({ migrated: false });
       try {
         const runs = await Promise.all([migrate(fresh.db), migrate(fresh.db)]);
-        expect(runs.flat()).toEqual(["001_groups.sql", "002_group_settings.sql"]);
+        expect(runs.flat()).toEqual(["001_groups.sql", "002_group_settings.sql", "003_left_groups.sql"]);
         expect(await migrate(fresh.db)).toEqual([]);
       } finally {
         await fresh.drop();
