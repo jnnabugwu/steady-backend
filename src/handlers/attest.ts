@@ -2,6 +2,7 @@ import { verifyAttestation } from "../attest/attestation.js";
 import { fromBase64, shortHash, toBase64, toBase64Url } from "../attest/bytes.js";
 import { CHALLENGE_PATTERN, CHALLENGE_TTL_SECONDS, KEY_TTL_SECONDS } from "../auth.js";
 import type { AttestDeps } from "../deps.js";
+import { failureReason } from "../failure.js";
 import { jsonError, jsonResponse, readBody } from "../http.js";
 import type { LogEntry } from "../log.js";
 
@@ -21,8 +22,8 @@ export async function handleChallenge(_request: Request, deps: AttestDeps): Prom
     await deps.store().putChallenge(challenge, CHALLENGE_TTL_SECONDS);
     log({ status: 200 });
     return jsonResponse(200, { challenge, expiresInSeconds: CHALLENGE_TTL_SECONDS });
-  } catch {
-    log({ status: 500, code: "server_error" });
+  } catch (error) {
+    log({ status: 500, code: "server_error", reason: failureReason(error) });
     return jsonError("server_error");
   }
 }
@@ -85,8 +86,8 @@ export async function handleRegister(request: Request, deps: AttestDeps): Promis
     await store.putKey(keyId, { publicKey: toBase64(result.publicKeySpki), counter: 0 }, KEY_TTL_SECONDS);
     log({ status: 204, key: shortHash(keyId) });
     return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
-  } catch {
-    log({ status: 500, code: "server_error" });
+  } catch (error) {
+    log({ status: 500, code: "server_error", reason: failureReason(error) });
     return jsonError("server_error");
   }
 }

@@ -77,3 +77,11 @@ export interface ProxyStore {
    */
   bindSubscriptionKey(subscriptionId: string, member: string, nowMs: number, max: number, idleMs: number): Promise<BindResult>;
 }
+
+/** The store couldn't answer. The cause stays off the logs: Upstash's message quotes the command. */
+export class StoreError extends Error {
+  override name = "StoreError";
+  constructor(cause: unknown) {
+    super("the store failed", { cause });
+  }
+}

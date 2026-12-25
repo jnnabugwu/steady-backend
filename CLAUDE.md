@@ -36,6 +36,7 @@ These cost money or need secrets, so run them only when asked: `npm run eval`,
 - `src/store/`: Redis behind `ProxyStore` (`upstash.ts`, and `memory.ts` for tests).
 - `src/coach/`, `src/food/`: the instructions and request checks.
 - `src/groups/`, `migrations/`: Groups and its Postgres schema (from #30).
+- `src/failure.ts`: what the log says when a request fails.
 - `src/http.ts`: error codes and response shapes. `src/log.ts`: what may be logged.
 
 ## Boundaries

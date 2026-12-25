@@ -896,9 +896,13 @@ asking Apple, `cache_error` when Redis failed), a 12-hex-char hash of the subscr
 `new`, `free` for a retry not counted again, `counted` for one past the free retries), and `refunded` for a failed reply: `true` when its counts were
 given back, `false` when giving them back failed.
 
-Groups lines (every route starting `groups.`) have only the
-route, status, latency, error code and reason. For `server_error` the reason is a Postgres or
-Node error code (`42P01`, `ECONNREFUSED`), `config` or `unexpected`, never the error's message.
+For `server_error`, on every route, the reason says what broke: `config` (a setting is missing or
+unusable), `store` (Redis failed), a Postgres or Node error code (`42P01`, `ECONNREFUSED`) or
+`unexpected`, and for an estimate also `invalid_reply`. When Anthropic is what failed, `upstreamError` says so
+instead. Never the error's message: Upstash's quotes the whole Redis command.
+
+Groups lines (every route starting `groups.`) have only the route, status, latency, error code and
+reason.
 
 **Never logged:** a group member's name, secret, id or appeal code, a group's name or id, an invite code, an IP address, an attested key's hash on a groups line, request or response bodies, the week context, turns, reply text, a
 meal's text or photo, an estimate's items, its `requestId`, the raw key id, attestation or assertion bytes, challenges, the bypass token, signed transactions

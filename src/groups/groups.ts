@@ -1,5 +1,6 @@
 import type pg from "pg";
-import { errorCode, inTransaction, type GroupsDb, type Queryable } from "./db.js";
+import { errorCode } from "../failure.js";
+import { inTransaction, type GroupsDb, type Queryable } from "./db.js";
 import { deleteInvite, findInvite, hashInviteCode, newInviteCode, putInvite } from "./invites.js";
 import { GROUP_SIZE, groupLimit } from "./limits.js";
 

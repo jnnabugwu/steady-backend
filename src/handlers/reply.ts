@@ -3,6 +3,7 @@ import { authenticateReply } from "../auth.js";
 import { buildCoachParams } from "../coach/prompt.js";
 import { MAX_BODY_BYTES, parseCoachRequest } from "../coach/request.js";
 import type { CoachDeps } from "../deps.js";
+import { failureReason } from "../failure.js";
 import { encodeEvent, HTTP_STATUS, readBody, SSE_HEADERS, sseError, type CoachEvent, type ErrorCode } from "../http.js";
 import type { LogEntry } from "../log.js";
 import { checkLimits, refundCounts, type LimitScope } from "../rate-limit.js";
@@ -146,8 +147,8 @@ export async function handleReply(request: Request, deps: CoachDeps): Promise<Re
       await refund();
       throw error;
     }
-  } catch {
-    return reject("server_error");
+  } catch (error) {
+    return reject("server_error", failureReason(error));
   }
 }
 
