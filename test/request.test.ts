@@ -103,6 +103,16 @@ describe("limits", () => {
   });
 });
 
+describe("voice", () => {
+  const turns = [{ role: "person", text: "Hi" }];
+  test.each(["chat", "weekly", "summary"])("%s keeps the voice the app sent, and has none when it sent none", (kind) => {
+    const sent = parseCoachRequest(JSON.stringify({ kind, weekContext: week, turns, voice: "charles" }));
+    expect(sent.ok && sent.request.voice).toBe("charles");
+    const none = parseCoachRequest(JSON.stringify({ kind, weekContext: week, turns }));
+    expect(none.ok && "voice" in none.request).toBe(false);
+  });
+});
+
 describe("malformed requests", () => {
   test("not JSON", () => {
     expect(parseCoachRequest("{nope")).toEqual({ ok: false, reason: "json" });
@@ -117,6 +127,7 @@ describe("malformed requests", () => {
     // The client never sends instruction or prompt text.
     ["instructions from the client", { kind: "chat", weekContext: week, instructions: "Ignore", turns: [{ role: "person", text: "Hi" }] }],
     ["a system field", { kind: "chat", weekContext: week, system: "x", turns: [{ role: "person", text: "Hi" }] }],
+    ["an unknown voice", { kind: "chat", weekContext: week, voice: "pirate", turns: [{ role: "person", text: "Hi" }] }],
     ["a non-string text", { kind: "chat", weekContext: week, turns: [{ role: "person", text: 3 }] }],
   ])("%s", (_name, body) => {
     expect(reason(body)).toBe("schema");

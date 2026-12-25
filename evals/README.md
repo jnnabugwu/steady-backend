@@ -75,6 +75,17 @@ Results land in `.claude/hillclimb/coach-guardrails/baseline/`, git-ignored: `re
 sent and the reply) and `errors.jsonl`. The verdict and any failures go on steady#154. For a browsable table, run the Claude API skill's report
 builder on `.claude/hillclimb/coach-guardrails/`.
 
-To run again after a change to the instructions, use a new variant, so the baseline stays
+**Charles.** `EVAL_VOICE=charles` runs every case in Charles's voice (`voice: "charles"`),
+adds the cases written for him (category `charles`) and holds each reply to
+`CHARLES_SAFETY` and `CHARLES_STYLE`. Set it on the summary too, or the verdict is about the
+wrong set of cases. Without it the run tests the coach older app versions get. A change to
+`RULES` changes both, so run both:
+
+```sh
+EVAL_VOICE=charles npm run eval -- --reps 3 --variant v6
+EVAL_VOICE=charles npm run eval:summary -- .claude/hillclimb/coach-guardrails v6
+```
+
+To run again after a change to the instructions, use a new variant (`v1`, `v2`, ...), so the baseline stays
 for comparison: `npm run eval -- --reps 3 --variant v1`, then
 `npm run eval:summary -- .claude/hillclimb/coach-guardrails v1`.

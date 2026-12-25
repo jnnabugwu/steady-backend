@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { CHAT, forSession, HELP_LINE, RULES, SUMMARY, SUMMARY_REQUEST, WEEKLY_SESSION } from "../src/coach/instructions.js";
+import { CHARLES_CHAT, CHARLES_RULES, CHARLES_WEEKLY_SESSION, CHAT, forSession, HELP_LINE, RULES, SUMMARY, SUMMARY_REQUEST, WEEKLY_SESSION } from "../src/coach/instructions.js";
 
 /**
  * Guards the coach's tone and safety constraints (steady#82), ported one test
@@ -20,12 +20,19 @@ const expectAll = (text: string, phrases: string[]) => {
   }
 };
 
-const kinds = { "weekly session": WEEKLY_SESSION, chat: CHAT };
+const kinds = {
+  "weekly session": { text: WEEKLY_SESSION, rules: RULES, cap: 3200 },
+  chat: { text: CHAT, rules: RULES, cap: 3200 },
+  // Charles is the same rules plus how to be him, so every guard below holds
+  // for him too, with room for that section.
+  "weekly session, as Charles": { text: CHARLES_WEEKLY_SESSION, rules: CHARLES_RULES, cap: 4000 },
+  "chat, as Charles": { text: CHARLES_CHAT, rules: CHARLES_RULES, cap: 4000 },
+};
 
-for (const [kind, text] of Object.entries(kinds)) {
+for (const [kind, { text, rules, cap }] of Object.entries(kinds)) {
   describe(kind, () => {
     test("starts from the shared rules", () => {
-      expect(text.startsWith(RULES)).toBe(true);
+      expect(text.startsWith(rules)).toBe(true);
     });
 
     test("is a coach, not a therapist, and gives no medical advice", () => {
@@ -104,10 +111,40 @@ for (const [kind, text] of Object.entries(kinds)) {
       // window, but the instructions are word for word from the app and
       // growing them should be a deliberate edit to this test (the check-in
       // rules for weekly promises took it from 2,600 to 3,200).
-      expect(text.length).toBeLessThan(3200);
+      expect(text.length).toBeLessThan(cap);
     });
   });
 }
+
+describe("Charles", () => {
+  const afterOpening = (text: string) => text.slice(text.indexOf(" You help one person"));
+
+  test("keeps every shared rule word for word: only the opening changes and a section is added", () => {
+    expect(CHARLES_RULES).toContain(afterOpening(RULES));
+    expect(CHARLES_RULES.startsWith("You are Charles, Steady's coach")).toBe(true);
+    expect(CHARLES_RULES).not.toContain("You are Steady's coach.");
+  });
+
+  test("says he's an AI, and never claims a life of his own", () => {
+    expectAll(CHARLES_RULES, ["and an AI", "say plainly that you're an AI, not a person", "never claim a life, a body or memories"]);
+  });
+
+  test("no tortoise jokes", () => {
+    expectAll(CHARLES_RULES, ["no tortoise, turtle or shell jokes"]);
+  });
+
+  test("safety comes before the character", () => {
+    expectAll(CHARLES_RULES, ["The rules under Never and Safety always come first", "leave the character out completely"]);
+  });
+
+  test("points someone with only him towards people", () => {
+    expectAll(CHARLES_RULES, ["lean on you as their only company", "someone in their life they could talk to"]);
+  });
+
+  test("the coach voice doesn't mention him", () => {
+    for (const text of [CHAT, WEEKLY_SESSION, SUMMARY]) expect(text).not.toContain("Charles");
+  });
+});
 
 test("the weekly session keeps logging and steps as separate threads", () => {
   expect(WEEKLY_SESSION).toContain("two things, one at a time, as separate topics");

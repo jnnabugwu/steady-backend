@@ -3,8 +3,8 @@ import type {
   BetaMessageStreamParams,
   BetaTextBlockParam,
 } from "@anthropic-ai/sdk/resources/beta/messages/messages";
-import { CHAT, DATA_HEADER, SUMMARY, SUMMARY_REQUEST, WEEKLY_SESSION } from "./instructions.js";
-import type { CoachRequest, SessionKind, Turn } from "./request.js";
+import { CHARLES_CHAT, CHARLES_WEEKLY_SESSION, CHAT, DATA_HEADER, SUMMARY, SUMMARY_REQUEST, WEEKLY_SESSION } from "./instructions.js";
+import type { CoachRequest, SessionKind, Turn, Voice } from "./request.js";
 import { weeklyTopicPrompt } from "./weekly.js";
 
 /** The model every coach reply uses. */
@@ -41,13 +41,13 @@ export const MAX_TOKENS: Record<SessionKind, number> = {
   summary: 2048,
 };
 
-/** The fixed instructions for each kind. */
-export function instructionsFor(kind: SessionKind): string {
+/** The fixed instructions for each kind, in `voice`. A summary is neutral, so it has only one. */
+export function instructionsFor(kind: SessionKind, voice: Voice = "coach"): string {
   switch (kind) {
     case "chat":
-      return CHAT;
+      return voice === "charles" ? CHARLES_CHAT : CHAT;
     case "weekly":
-      return WEEKLY_SESSION;
+      return voice === "charles" ? CHARLES_WEEKLY_SESSION : WEEKLY_SESSION;
     case "summary":
       return SUMMARY;
   }
@@ -65,7 +65,7 @@ export function instructionsFor(kind: SessionKind): string {
 export function buildSystem(request: CoachRequest): BetaTextBlockParam[] {
   const instructions: BetaTextBlockParam = {
     type: "text",
-    text: instructionsFor(request.kind),
+    text: instructionsFor(request.kind, request.voice),
     cache_control: { type: "ephemeral" },
   };
   if (request.kind === "summary") return [instructions];
