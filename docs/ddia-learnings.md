@@ -6,7 +6,8 @@ proxy. Each question was answered from intuition first, then checked against the
 
 Code references are to `main` as of 2026-11-04 (after PR #1).
 
-Status: Q1–Q3 done (Ch 1). Q4–Q21 open (listed at the end).
+Status: Q1–Q3 done (Ch 1). Q4–Q26 open (listed at the end). Q22–Q26 are about Groups,
+and their code is in PR #30, not in the version above.
 
 ---
 
@@ -293,6 +294,11 @@ fail open wouldn't let the request through.
 ## Open questions
 
 
+### Ch 3: Storage and retrieval
+
+- **Q24.** (Groups) The key on `stones` is `(member_id, day)`. Which query does that make fast, and
+  why is there also an index on `day`?
+
 ### Ch 4: Encoding and evolution
 
 - **Q4.** The app and server share hard limits (weekContext 1,200, person turn 1,000, 100
@@ -322,6 +328,10 @@ fail open wouldn't let the request through.
   should a failed reply refund quota, and can it be done safely?
 - **Q13.** Registering an existing key id replaces it and resets the counter to 0. Can anything
   replay an old attestation to roll a counter back? What stops it?
+- **Q22.** (Groups) `deleteMember` locks the member, then their groups in id order. What could go
+  wrong if it didn't lock the groups?
+- **Q23.** (Groups) Two people take the last place in a group at the same moment. Why isn't a
+  transaction enough on its own to stop that, and what would you lock?
 
 ### Ch 8: Trouble with distributed systems
 
@@ -332,11 +342,16 @@ fail open wouldn't let the request through.
 - **Q16.** 110 s upstream deadline, 120 s function limit, 300 s challenge lifetime: why those
   numbers? What does the app see if the platform kills the function mid-stream?
 - **Q17.** How is the App Attest counter like a fencing token, and how is it different?
+- **Q25.** (Groups) `POST /api/groups/members` succeeds, but the response is lost, so the phone never
+  gets the secret. What happens to that member?
 
 ### Ch 9: Consistency
 
 - **Q18.** The global cap is correct because every instance increments one linearizable
   counter. What happens with multi-region Redis?
+- **Q26.** (Groups) Creating a member counts in Redis, then inserts into Postgres, with no
+  transaction across both. Why in that order, and what does each order get wrong when the second
+  step fails?
 
 ### Ch 11–12: Derived data, end-to-end, ethics
 
