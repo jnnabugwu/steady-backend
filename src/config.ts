@@ -70,6 +70,12 @@ export interface Config {
   groupsCreateGlobalDailyLimit: number;
   /** Requests per member per UTC day (`GROUPS_MEMBER_DAILY_LIMIT`). */
   groupsMemberDailyLimit: number;
+  /** Wrong invite codes per member per UTC day (`GROUPS_JOIN_MEMBER_DAILY_LIMIT`). */
+  groupsJoinMemberDailyLimit: number;
+  /** Wrong invite codes per IP address per UTC day (`GROUPS_JOIN_ADDRESS_DAILY_LIMIT`). */
+  groupsJoinAddressDailyLimit: number;
+  /** Keys the stored hash of invite codes (`GROUPS_INVITE_KEY`). Changing it turns every invite off. */
+  groupsInviteKey: string | undefined;
 }
 
 /** The coach's subscription products (steady: `SteadySubscriptionIds`). */
@@ -96,6 +102,12 @@ export const DEFAULT_GROUPS_CREATE_DAILY_LIMIT = 5;
 export const DEFAULT_GROUPS_CREATE_GLOBAL_DAILY_LIMIT = 500;
 /** Far above real use (a few requests each time the app opens). */
 export const DEFAULT_GROUPS_MEMBER_DAILY_LIMIT = 1000;
+/** Room for typing a code wrong a few times. */
+export const DEFAULT_GROUPS_JOIN_MEMBER_DAILY_LIMIT = 20;
+/** Higher: a school or a phone network can put many people behind one address. */
+export const DEFAULT_GROUPS_JOIN_ADDRESS_DAILY_LIMIT = 100;
+/** `openssl rand -base64 32` gives 44. */
+export const GROUPS_INVITE_KEY_MIN_LENGTH = 32;
 
 /** A setting is present but unusable. The handlers answer `server_error`. */
 export class ConfigError extends Error {
@@ -175,5 +187,8 @@ export function readConfig(env: Env): Config {
     groupsCreateDailyLimit: positiveInt(env, "GROUPS_CREATE_DAILY_LIMIT", DEFAULT_GROUPS_CREATE_DAILY_LIMIT),
     groupsCreateGlobalDailyLimit: positiveInt(env, "GROUPS_CREATE_GLOBAL_DAILY_LIMIT", DEFAULT_GROUPS_CREATE_GLOBAL_DAILY_LIMIT),
     groupsMemberDailyLimit: positiveInt(env, "GROUPS_MEMBER_DAILY_LIMIT", DEFAULT_GROUPS_MEMBER_DAILY_LIMIT),
+    groupsJoinMemberDailyLimit: positiveInt(env, "GROUPS_JOIN_MEMBER_DAILY_LIMIT", DEFAULT_GROUPS_JOIN_MEMBER_DAILY_LIMIT),
+    groupsJoinAddressDailyLimit: positiveInt(env, "GROUPS_JOIN_ADDRESS_DAILY_LIMIT", DEFAULT_GROUPS_JOIN_ADDRESS_DAILY_LIMIT),
+    groupsInviteKey: nonEmpty(env.GROUPS_INVITE_KEY),
   };
 }

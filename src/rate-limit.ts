@@ -32,9 +32,10 @@ import type { ProxyStore } from "./store/store.js";
 /**
  * Which limit was hit. Sent to the app with `rate_limited`. `photo` and
  * `described` are the food estimate's (`checkFoodLimits`), `member` a group
- * member's (`checkMemberLimit`).
+ * member's (`checkMemberLimit`), and `address` where wrong invite codes come from
+ * (`checkJoinLimits`).
  */
-export type LimitScope = "chat" | "weekly" | "device" | "global" | "photo" | "described" | "member";
+export type LimitScope = "chat" | "weekly" | "device" | "global" | "photo" | "described" | "member" | "address";
 
 export type LimitResult =
   | {
@@ -290,6 +291,36 @@ export async function checkMemberLimit(store: ProxyStore, memberId: string, conf
     return { ok: false, scope: "member", retryAfter: secondsUntil(resetAt, now) };
   }
   return { ok: true, counted: [key], globalAlert: false };
+}
+
+/**
+ * One try at an invite code: `GROUPS_JOIN_MEMBER_DAILY_LIMIT` per member
+ * (scope `member`), then `GROUPS_JOIN_ADDRESS_DAILY_LIMIT` per address
+ * (`address`), per UTC day. The handler gives a try back when the code
+ * worked, so only wrong ones add up. `addressHash` is scrambled and changes
+ * daily (`hashAddress`); the address itself is never stored.
+ */
+export async function checkJoinLimits(
+  store: ProxyStore,
+  memberId: string,
+  addressHash: string,
+  config: Config,
+  now: Date,
+): Promise<LimitResult> {
+  const { day, resetAt } = utcDay(now);
+  const memberKey = `groups-join:${day}:${shortHash(memberId)}`;
+  const addressKey = `groups-join-address:${day}:${addressHash}`;
+  const retryAfter = secondsUntil(resetAt, now);
+  if ((await store.incrementDaily(memberKey, resetAt)) > config.groupsJoinMemberDailyLimit) {
+    await store.decrementDaily(memberKey);
+    return { ok: false, scope: "member", retryAfter };
+  }
+  const counted = [memberKey, addressKey];
+  if ((await store.incrementDaily(addressKey, resetAt)) > config.groupsJoinAddressDailyLimit) {
+    await refundCounts(store, counted);
+    return { ok: false, scope: "address", retryAfter };
+  }
+  return { ok: true, counted, globalAlert: false };
 }
 
 /** Gives back a failed reply's counts. */
