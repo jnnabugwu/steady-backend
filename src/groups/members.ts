@@ -1,4 +1,5 @@
 import { inTransaction, type GroupsDb, type Queryable } from "./db.js";
+import type { GroupId, MemberId } from "./ids.js";
 import { takeOut } from "./groups.js";
 
 /**
@@ -10,8 +11,8 @@ import { takeOut } from "./groups.js";
 const dayOf = (now: Date) => now.toISOString().slice(0, 10);
 
 /** Adds a member and returns their id. */
-export async function createMember(db: Queryable, name: string, secretHash: Uint8Array, now: Date): Promise<string> {
-  const { rows } = await db.query<{ id: string }>(
+export async function createMember(db: Queryable, name: string, secretHash: Uint8Array, now: Date): Promise<MemberId> {
+  const { rows } = await db.query<{ id: MemberId }>(
     "insert into members (name, secret_hash, created_on, last_seen_on) values ($1, $2, $3, $3) returning id",
     [name, Buffer.from(secretHash), dayOf(now)],
   );
@@ -21,13 +22,13 @@ export async function createMember(db: Queryable, name: string, secretHash: Uint
 }
 
 /** The stored hash of a member's secret, or `null` for no such member. */
-export async function getSecretHash(db: Queryable, id: string): Promise<Uint8Array | null> {
+export async function getSecretHash(db: Queryable, id: MemberId): Promise<Uint8Array | null> {
   const { rows } = await db.query<{ secret_hash: Buffer }>("select secret_hash from members where id = $1", [id]);
   return rows[0]?.secret_hash ?? null;
 }
 
 /** Records that the member made a request today. Writes at most once a day. */
-export async function markSeen(db: Queryable, id: string, now: Date): Promise<void> {
+export async function markSeen(db: Queryable, id: MemberId, now: Date): Promise<void> {
   await db.query("update members set last_seen_on = $2 where id = $1 and last_seen_on < $2", [id, dayOf(now)]);
 }
 
@@ -41,7 +42,7 @@ export async function isBanned(db: Queryable, secretHash: Uint8Array, now: Date)
 }
 
 /** Also ends a name reset: they've chosen another. `false` if the member no longer exists. */
-export async function renameMember(db: Queryable, id: string, name: string): Promise<boolean> {
+export async function renameMember(db: Queryable, id: MemberId, name: string): Promise<boolean> {
   return (await db.query("update members set name = $2, name_reset = false where id = $1", [id, name])).rowCount === 1;
 }
 
@@ -50,12 +51,12 @@ export async function renameMember(db: Queryable, id: string, name: string): Pro
  * sent and received. Groups they ran are handed on (`takeOut`). `false` if
  * the member no longer exists.
  */
-export async function deleteMember(db: GroupsDb, id: string): Promise<boolean> {
+export async function deleteMember(db: GroupsDb, id: MemberId): Promise<boolean> {
   return inTransaction(db, async (client) => {
     // Lock order: migrations/001_groups.sql.
     const member = await client.query("select 1 from members where id = $1 for update", [id]);
     if (member.rowCount !== 1) return false;
-    const { rows } = await client.query<{ id: string }>(
+    const { rows } = await client.query<{ id: GroupId }>(
       `select id from groups where id in (select group_id from memberships where member_id = $1)
        order by id for update`,
       [id],

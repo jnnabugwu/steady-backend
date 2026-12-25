@@ -81,6 +81,8 @@ small server, no sign-up". Read it before any Groups work. The parts easiest to 
 - Store only the SHA-256 of a member's secret, and compare it in constant time.
 - Accept only `logged` and `partial` for a day. Refuse `skipped`, never ignore it quietly.
 - Never log a name, group name, secret, member id, invite code or push token.
+- Member and group ids are `MemberId` and `GroupId` (`src/groups/ids.ts`), never `string` and never
+  `as MemberId`. A function that takes two member ids takes named fields: the types can't tell them apart.
 - Test against a real Postgres, not a fake.
 
 ## Working here

@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import type { Queryable } from "./db.js";
+import type { GroupId } from "./ids.js";
 import { INVITE_DAYS } from "./limits.js";
 
 /**
@@ -38,7 +39,7 @@ export const hashInviteCode = (key: string, code: string): Buffer => keyed(key, 
 export const hashAddress = (key: string, address: string, day: string): string => keyed(key, `address:${day}`, address).toString("base64url");
 
 /** Makes the group's invite, in place of any it had. */
-export async function putInvite(db: Queryable, groupId: string, codeHash: Buffer, now: Date): Promise<Date> {
+export async function putInvite(db: Queryable, groupId: GroupId, codeHash: Buffer, now: Date): Promise<Date> {
   const expiresAt = new Date(now.getTime() + INVITE_DAYS * 24 * 60 * 60 * 1000);
   await db.query(
     `insert into invites (group_id, code_hash, created_at, expires_at) values ($1, $2, $3, $4)
@@ -49,12 +50,12 @@ export async function putInvite(db: Queryable, groupId: string, codeHash: Buffer
   return expiresAt;
 }
 
-export async function deleteInvite(db: Queryable, groupId: string): Promise<void> {
+export async function deleteInvite(db: Queryable, groupId: GroupId): Promise<void> {
   await db.query("delete from invites where group_id = $1", [groupId]);
 }
 
 /** The group a code opens now, or `null` if it's wrong, expired or turned off. */
-export async function findInvite(db: Queryable, codeHash: Buffer, now: Date): Promise<string | null> {
-  const { rows } = await db.query<{ group_id: string }>("select group_id from invites where code_hash = $1 and expires_at > $2", [codeHash, now]);
+export async function findInvite(db: Queryable, codeHash: Buffer, now: Date): Promise<GroupId | null> {
+  const { rows } = await db.query<{ group_id: GroupId }>("select group_id from invites where code_hash = $1 and expires_at > $2", [codeHash, now]);
   return rows[0]?.group_id ?? null;
 }

@@ -1,6 +1,9 @@
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 import type { AttestDeps, AuthDeps, CoachDeps, FoodDeps, GroupsDeps, SubscriptionDeps } from "../src/deps.js";
+import type { GroupsDb } from "../src/groups/db.js";
+import { leaveGroup } from "../src/groups/groups.js";
+import { GroupId, MemberId } from "../src/groups/ids.js";
 
 /**
  * The boundaries in CLAUDE.md, checked by breaking them. The types are
@@ -54,6 +57,30 @@ describe("import boundaries", () => {
     ["src/deps.ts", "./groups/db.js"],
   ])("%s can import %s", async (file, from) => {
     expect(await refused(file, from)).toBe(false);
+  }, 30_000);
+});
+
+describe("ids", () => {
+  it("can't be swapped (checked by typecheck)", () => {
+    const memberId = MemberId.parse("5B0C2F0E-8f0e-4a53-9d43-1c1f6a3f1c11");
+    const groupId = GroupId.parse(memberId);
+    // Never called: these lines only have to not compile.
+    const mistakes = (db: GroupsDb) => [
+      // @ts-expect-error a group id where a member id goes, and the other way round
+      leaveGroup(db, groupId, memberId),
+      // @ts-expect-error text nobody has checked
+      leaveGroup(db, "5b0c2f0e-8f0e-4a53-9d43-1c1f6a3f1c11", groupId),
+    ];
+    expect(mistakes).toBeTypeOf("function");
+    expect(memberId).toBe("5b0c2f0e-8f0e-4a53-9d43-1c1f6a3f1c11");
+    expect(MemberId.safeParse("not an id").success).toBe(false);
+  });
+
+  it("can't be cast into being", async () => {
+    const [result] = await new ESLint().lintText('import type { MemberId } from "./ids.js";\nexport const id = "x" as MemberId;\n', {
+      filePath: "src/groups/members.ts",
+    });
+    expect(result?.messages.map((message) => message.ruleId)).toContain("no-restricted-syntax");
   }, 30_000);
 });
 

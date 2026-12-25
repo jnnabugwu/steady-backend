@@ -4,6 +4,7 @@ import { sha256, shortHash, toBase64, utf8 } from "../src/attest/bytes.js";
 import { HEADERS } from "../src/auth.js";
 import { appealCode, MEMBER_HEADERS } from "../src/groups/auth.js";
 import { inTransaction } from "../src/groups/db.js";
+import type { MemberId } from "../src/groups/ids.js";
 import { deleteMember } from "../src/groups/members.js";
 import { migrate } from "../src/groups/migrate.js";
 import { handleChallenge, handleRegister } from "../src/handlers/attest.js";
@@ -17,7 +18,7 @@ const MEMBERS = "https://proxy.test/api/groups/members";
 const ME = `${MEMBERS}/me`;
 
 interface Credentials {
-  memberId: string;
+  memberId: MemberId;
   secret: string;
 }
 
