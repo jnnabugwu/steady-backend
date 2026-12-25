@@ -509,11 +509,11 @@ in the JSON body, never in the URL**, because Vercel's request logs keep URLs.
 | Request | Body | Who | Success |
 |---|---|---|---|
 | `GET /api/groups` | none | anyone | `200 {"groupLimit": 3, "groups": [<group>]}` |
-| `POST /api/groups` | `{"name": "Crew"}` | anyone | `201 {"group": <group>}` |
+| `POST /api/groups` | `{"name": "Crew", "today": "2026-12-24"}` | anyone | `201 {"group": <group>}` |
 | `PATCH /api/groups` | `{"groupId", ...changes}` | runs it | `200 {"group": <group>}` |
 | `POST /api/groups/invite` | `{"groupId", "on": true}` | runs it | `201 {"code": "K7QM4XRD", "expiresAt": "<ISO 8601>"}` |
 | `POST /api/groups/invite` | `{"groupId", "on": false}` | runs it | `204` |
-| `POST /api/groups/join` | `{"code": "k7qm-4xrd"}` | anyone | `200 {"group": <group>}` |
+| `POST /api/groups/join` | `{"code": "k7qm-4xrd", "today": "2026-12-24"}` | anyone | `200 {"group": <group>}` |
 | `POST /api/groups/leave` | `{"groupId"}` | in it | `204` |
 | `POST /api/groups/remove` | `{"groupId", "memberId"}` | runs it | `204` |
 
@@ -602,9 +602,10 @@ future, and a week that began more than 8 weeks ago are all `bad_request`, and n
 
 **Reading a group's week.** Longest-standing first. A day with no stone isn't there, whether it was
 skipped or never answered. Each person's stones start on the day they joined that group, for everyone
-reading. The server takes that day from the time zone furthest ahead, the latest it can have been. So it never shows a
-day from before they joined, and it can hide the day they joined: in New York, someone who joins after 5 or
-6 AM shows from the next day.
+reading. That's the `today` the app sent when they started or joined it: the date where they are. It has to
+be today somewhere, or it's `bad_request`. Without it the server uses the latest date it can have been, in
+the time zone furthest ahead, which can hide the day they joined: in New York, someone who joins after 5 or
+6 AM shows from the next day. Either way, a day from before they joined never shows.
 
 **Waves.** One a day from one person to another, however many groups they share. `day` is the sender's own
 today, and has to be today somewhere. A second one is `204` too, and does nothing. Waving at yourself or

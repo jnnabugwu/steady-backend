@@ -39,10 +39,10 @@ export interface MemberWeek {
  * Everyone's week in a group `memberId` is in, longest-standing first, or
  * `null` if they aren't in it.
  *
- * Each person's stones start on the day they joined this group. The server
- * doesn't know which day that was for them, so it takes the latest it could
- * have been, the day in the time zone furthest ahead: it can hide the joining
- * day itself, and never shows one from before.
+ * Each person's stones start on the day they joined this group, by their own
+ * calendar. If the app didn't say which day that was, it's the latest it could
+ * have been, the day in the time zone furthest ahead: that can hide the
+ * joining day itself, and never shows one from before.
  */
 export async function readWeek(db: Queryable, memberId: MemberId, groupId: GroupId, start: string): Promise<MemberWeek[] | null> {
   const { rows } = await db.query<{ id: MemberId; name: string; days: Stones }>(
@@ -52,7 +52,7 @@ export async function readWeek(db: Queryable, memberId: MemberId, groupId: Group
      join members m on m.id = t.member_id
      left join stones s on s.member_id = t.member_id
        and s.day between $3::date and $3::date + 6
-       and s.day >= (t.joined_at at time zone 'UTC' + make_interval(hours => $4))::date
+       and s.day >= coalesce(t.joined_on, (t.joined_at at time zone 'UTC' + make_interval(hours => $4))::date)
      where t.group_id = $1 and exists (select 1 from memberships where group_id = $1 and member_id = $2)
      group by m.id, m.name, t.joined_at
      order by t.joined_at, m.id`,
