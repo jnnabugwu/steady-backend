@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { sha256, utf8 } from "../attest/bytes.js";
-import type { Deps } from "../deps.js";
+import type { GroupsDeps } from "../deps.js";
 import type { ErrorCode } from "../http.js";
 import { getSecretHash, isBanned, markSeen } from "./members.js";
 
@@ -51,7 +51,7 @@ const failed = (reason: Exclude<MemberAuthFailure, "banned">): MemberAuthResult 
  * member all fail the same way. Only a banned secret gets its own answer
  * (`member_banned`), and only someone who has that secret can get it.
  */
-export async function authenticateMember(request: Request, deps: Deps): Promise<MemberAuthResult> {
+export async function authenticateMember(request: Request, deps: GroupsDeps): Promise<MemberAuthResult> {
   const id = request.headers.get(MEMBER_HEADERS.id);
   const secret = request.headers.get(MEMBER_HEADERS.secret);
   if (id === null || secret === null) return failed("missing_headers");

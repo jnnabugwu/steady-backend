@@ -2,7 +2,7 @@ import type { BetaMessage, BetaRawMessageStreamEvent } from "@anthropic-ai/sdk/r
 import { authenticateReply } from "../auth.js";
 import { buildCoachParams } from "../coach/prompt.js";
 import { MAX_BODY_BYTES, parseCoachRequest } from "../coach/request.js";
-import type { Deps } from "../deps.js";
+import type { CoachDeps } from "../deps.js";
 import { encodeEvent, HTTP_STATUS, readBody, SSE_HEADERS, sseError, type CoachEvent, type ErrorCode } from "../http.js";
 import type { LogEntry } from "../log.js";
 import { checkLimits, refundCounts, type LimitScope } from "../rate-limit.js";
@@ -72,7 +72,7 @@ function usageFields(message: BetaMessage): Partial<LogEntry> {
  * `snapshot` events (the whole reply so far) ending in exactly one `done` or
  * `error`. If the app cancels, the upstream request is aborted.
  */
-export async function handleReply(request: Request, deps: Deps): Promise<Response> {
+export async function handleReply(request: Request, deps: CoachDeps): Promise<Response> {
   const started = Date.now();
   const fields: Partial<LogEntry> = {};
   let logged = false;
@@ -152,7 +152,7 @@ export async function handleReply(request: Request, deps: Deps): Promise<Respons
 }
 
 async function streamReply(
-  deps: Deps,
+  deps: CoachDeps,
   params: ReturnType<typeof buildCoachParams>,
   log: (status: number, extra?: Partial<LogEntry>) => void,
   fields: Partial<LogEntry>,

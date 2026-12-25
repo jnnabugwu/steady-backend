@@ -2,7 +2,7 @@ import { z } from "zod";
 import { toBase64Url } from "../attest/bytes.js";
 import { authenticateReply } from "../auth.js";
 import { ConfigError, GROUPS_INVITE_KEY_MIN_LENGTH } from "../config.js";
-import type { Deps } from "../deps.js";
+import type { GroupsDeps } from "../deps.js";
 import { authenticateMember, hashSecret, type MemberAuthResult } from "../groups/auth.js";
 import { errorCode } from "../groups/db.js";
 import {
@@ -39,7 +39,7 @@ type Reject = (code: ErrorCode, reason?: string, limit?: LimitResult & { ok: fal
 /** The kill switch, the one log line and unexpected failures, the same for every groups endpoint. */
 async function groupsRequest(
   route: GroupsRoute,
-  deps: Deps,
+  deps: GroupsDeps,
   handle: (reject: Reject) => Promise<Response>,
   { evenWhenOff = false } = {},
 ): Promise<Response> {
@@ -91,7 +91,7 @@ function parseNameBody(body: Uint8Array): NameBodyResult {
  * guards it, as for the coach. The key is used for the check and a daily
  * count in Redis, then forgotten: never stored or logged with the member.
  */
-export function handleCreateMember(request: Request, deps: Deps): Promise<Response> {
+export function handleCreateMember(request: Request, deps: GroupsDeps): Promise<Response> {
   return groupsRequest("groups.members.create", deps, async (reject) => {
     const body = await readBody(request, MAX_BODY_BYTES);
     if (body === null) return reject("bad_request", "too_large");
@@ -118,7 +118,7 @@ export function handleCreateMember(request: Request, deps: Deps): Promise<Respon
 }
 
 /** `PATCH /api/groups/members/me` with `{name}`: changes the member's name everywhere. `204`. */
-export function handleRenameMember(request: Request, deps: Deps): Promise<Response> {
+export function handleRenameMember(request: Request, deps: GroupsDeps): Promise<Response> {
   return groupsRequest("groups.me.update", deps, async (reject) => {
     const auth = await authenticateMember(request, deps);
     if (!auth.ok) return refuseMember(auth, reject);
@@ -142,7 +142,7 @@ export function handleRenameMember(request: Request, deps: Deps): Promise<Respon
  * over their limit can still delete their data. The kill switch doesn't stop
  * it either: people can always delete their data.
  */
-export function handleDeleteMember(request: Request, deps: Deps): Promise<Response> {
+export function handleDeleteMember(request: Request, deps: GroupsDeps): Promise<Response> {
   return groupsRequest("groups.me.delete", deps, async (reject) => {
     const auth = await authenticateMember(request, deps);
     if (!auth.ok) return refuseMember(auth, reject);
@@ -177,7 +177,7 @@ const RemoveBody = z.strictObject({ groupId: Id, memberId: Id });
 function memberRequest<T>(
   route: GroupsRoute,
   request: Request,
-  deps: Deps,
+  deps: GroupsDeps,
   schema: z.ZodType<T> | null,
   handle: (memberId: string, body: T, reject: Reject) => Promise<Response>,
 ): Promise<Response> {
@@ -212,21 +212,21 @@ function refuseChange(code: Refusal, reject: Reject): Response {
   return reject(code);
 }
 
-function inviteKey(deps: Deps): string {
+function inviteKey(deps: GroupsDeps): string {
   const key = deps.config.groupsInviteKey;
   if (key === undefined || key.length < GROUPS_INVITE_KEY_MIN_LENGTH) throw new ConfigError("GROUPS_INVITE_KEY is missing or too short");
   return key;
 }
 
 /** `GET /api/groups`: the groups you're in, and how many you can be in. */
-export function handleListGroups(request: Request, deps: Deps): Promise<Response> {
+export function handleListGroups(request: Request, deps: GroupsDeps): Promise<Response> {
   return memberRequest("groups.list", request, deps, null, async (memberId) =>
     jsonResponse(200, { groupLimit: groupLimit(), groups: await listGroups(deps.groupsDb(), memberId, deps.now()) }),
   );
 }
 
 /** `POST /api/groups` with `{name}`: starts a group. `201` with it. */
-export function handleCreateGroup(request: Request, deps: Deps): Promise<Response> {
+export function handleCreateGroup(request: Request, deps: GroupsDeps): Promise<Response> {
   return memberRequest("groups.create", request, deps, NameBody, async (memberId, body, reject) => {
     const checked = checkName(body.name, GROUP_NAME_MAX);
     if (!checked.ok) return reject("invalid_name", checked.reason);
@@ -236,7 +236,7 @@ export function handleCreateGroup(request: Request, deps: Deps): Promise<Respons
 }
 
 /** `PATCH /api/groups` with `{groupId}` and what to change: only for whoever runs it. `200` with the group. */
-export function handleChangeGroup(request: Request, deps: Deps): Promise<Response> {
+export function handleChangeGroup(request: Request, deps: GroupsDeps): Promise<Response> {
   return memberRequest("groups.change", request, deps, ChangeBody, async (memberId, { groupId, ...changes }, reject) => {
     if (changes.name !== undefined) {
       const checked = checkName(changes.name, GROUP_NAME_MAX);
@@ -255,7 +255,7 @@ export function handleChangeGroup(request: Request, deps: Deps): Promise<Respons
  * `on: true` makes a new code, `201`, the only time it's sent, and the old one
  * stops working. `on: false` turns it off, `204`.
  */
-export function handleInvite(request: Request, deps: Deps): Promise<Response> {
+export function handleInvite(request: Request, deps: GroupsDeps): Promise<Response> {
   return memberRequest("groups.invite", request, deps, InviteBody, async (memberId, { groupId, on }, reject) => {
     if (!on) {
       const off = await turnOffInvite(deps.groupsDb(), memberId, groupId);
@@ -267,7 +267,7 @@ export function handleInvite(request: Request, deps: Deps): Promise<Response> {
 }
 
 /** `POST /api/groups/join` with `{code}`. `200` with the group, also when they're already in it. */
-export function handleJoinGroup(request: Request, deps: Deps): Promise<Response> {
+export function handleJoinGroup(request: Request, deps: GroupsDeps): Promise<Response> {
   return memberRequest("groups.join", request, deps, JoinBody, async (memberId, body, reject) => {
     const key = inviteKey(deps);
     const store = deps.store();
@@ -292,7 +292,7 @@ export function handleJoinGroup(request: Request, deps: Deps): Promise<Response>
 }
 
 /** `POST /api/groups/leave` with `{groupId}`. `204`. */
-export function handleLeaveGroup(request: Request, deps: Deps): Promise<Response> {
+export function handleLeaveGroup(request: Request, deps: GroupsDeps): Promise<Response> {
   return memberRequest("groups.leave", request, deps, GroupBody, async (memberId, { groupId }, reject) => {
     const result = await leaveGroup(deps.groupsDb(), memberId, groupId);
     return result.ok ? noContent() : refuseChange(result.code, reject);
@@ -300,7 +300,7 @@ export function handleLeaveGroup(request: Request, deps: Deps): Promise<Response
 }
 
 /** `POST /api/groups/remove` with `{groupId, memberId}`: only for whoever runs it. `204`. */
-export function handleRemoveFromGroup(request: Request, deps: Deps): Promise<Response> {
+export function handleRemoveFromGroup(request: Request, deps: GroupsDeps): Promise<Response> {
   return memberRequest("groups.remove", request, deps, RemoveBody, async (ownerId, { groupId, memberId }, reject) => {
     const result = await removeFromGroup(deps.groupsDb(), ownerId, groupId, memberId);
     return result.ok ? noContent() : refuseChange(result.code, reject);

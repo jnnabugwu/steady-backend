@@ -1,7 +1,6 @@
 import { z } from "zod";
-import { SIGNED_TRANSACTION_MAX_CHARS } from "../coach/request.js";
 import type { FoodKind } from "../rate-limit.js";
-import type { SubscriptionProof } from "../subscription/subscription.js";
+import { SIGNED_TRANSACTION_MAX_CHARS, type SubscriptionProof } from "../subscription/subscription.js";
 
 /**
  * The `/api/food/estimate` request body and its limits (README.md,
