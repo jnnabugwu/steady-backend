@@ -454,7 +454,7 @@ Production deployments are public; App Attest is what protects them.
 
 Decision: steady `docs/technical_decisions.md`, "Groups: a few friends, a small server, no
 sign-up", "Groups: privacy, reports and bans" and "Groups: inactivity, handover and the rules
-screen". Push notifications (#28) aren't built yet.
+screen".
 
 ### Members
 
@@ -594,6 +594,7 @@ All with the member headers, and with ids in the body.
 | `GET /api/groups/waves?day=2026-11-02` | none | `200 {"waves": [{"memberId", "name", "groupIds": ["<uuid>"]}]}` |
 | `POST /api/groups/report` | `{"memberId", "reason"}` or `{"groupId", "reason"}` | `204` |
 | `POST /api/groups/left-seen` | `{"groupId"}` | `204` |
+| `POST /api/groups/push` | `{"on": true, "token", "environment": "production", "timeZone": "America/Chicago"}` or `{"on": false, "token"}` | `204` |
 
 **Days** are the person's own calendar days, `yyyy-mm-dd`. The server doesn't know their time zone, so
 "the future" starts after the day it is 14 hours ahead of UTC, the furthest ahead anywhere.
@@ -624,8 +625,36 @@ stores the name as it was. The same report again, while the first is waiting, is
 Each stored report goes to `reportNotifier` (`src/deps.ts`), with only its id and reason. **It isn't set up:**
 no email service has been chosen, so nobody is told. Until then the log line has
 `alert: "report_not_emailed"`, as when an email fails or takes over 2 seconds. The report is stored either way, in
-`reports`. Reports are handled in the database by hand until there are commands for it. Set `handled_on`, or
-the report is never deleted.
+`reports`. Jordan deals with them from [the commands](#handling-reports).
+
+### Wave notifications
+
+A new wave sends the other person's devices "Maya waved at you" / "Tap to see your group's week."
+
+**In the app.** Send `{"on": true, ...}` once they're in a group and iOS gives a token, and again when the token or
+the time zone changes. `token` is Apple's, as hex; `environment` is `sandbox` for a build run from Xcode, else `production`;
+`timeZone` is the IANA name. Send `{"on": false, "token"}` when they turn notifications off. In no group it's
+`group_not_found`. Leaving the last group or deleting the member removes the token here too.
+
+**What arrives.** The payload's `aps.category` is `steady.wave`, and `groupId` is the group to open: of those they
+share, the one the person joined first. Nothing in it is about anyone's week.
+
+- **At most one a day** per person, by the date where they are, whoever waves and in whichever group. With several
+  devices, the last one registered decides the date, and all of them get it.
+- **From 9 PM to 9 AM** on a device's own clock it's passive: no sound, and the screen doesn't light up.
+- Apple stops trying after 12 hours.
+- **A failure never fails the wave.** The log has `alert: "wave_not_pushed"` and a `reason`: `not_configured`, `config`
+  (`APNS_KEY` can't be read), `apns_no_answer` (nothing in 3 seconds), or Apple's status and error, like
+  `apns_403_InvalidProviderToken`. If Apple certainly didn't deliver it, the next wave that day can notify.
+- A token Apple calls dead (`410`, `BadDeviceToken`) is deleted. `DeviceTokenNotForTopic` is only logged, because it
+  would mean our bundle id is wrong, not the token.
+
+**The key.** One Apple push key (`.p8`, Sandbox & Production) works for both. Check it before it goes into Vercel; this
+sends nothing to anyone:
+
+```sh
+npm run check:push-key -- ~/Downloads/AuthKey_XXXXXXXXXX.p8 XXXXXXXXXX
+```
 
 ### Handling reports
 
@@ -673,7 +702,7 @@ and the next run takes them out unless they open Steady first.
 ### One function for several paths
 
 Every file under `api/` is a Vercel function, and the Hobby plan allows 12 in a deployment. There are 11. The
-paths in the two sections above share `api/groups/index.ts`: `vercel.json` rewrites them there, and it
+other groups paths share `api/groups/index.ts`: `vercel.json` rewrites them there, and it
 picks the handler by the path that was asked for (`SHARED_ENDPOINTS` in `src/handlers/groups.ts`). New groups
 endpoints go the same way. `test/groups-api.test.ts` checks the table, the rewrites and the count.
 
@@ -1006,9 +1035,9 @@ unusable), `store` (Redis failed), a Postgres or Node error code (`42P01`, `ECON
 instead. Never the error's message: Upstash's quotes the whole Redis command.
 
 Groups lines (every route starting `groups.`) have only the route, status, latency, error code and
-reason, and `alert` (`report_not_emailed`, `clean_up_unfinished`).
+reason, and `alert` (`report_not_emailed`, `clean_up_unfinished`, `wave_not_pushed`).
 
-**Never logged:** a group member's name, secret, id or appeal code, a group's name or id, an invite code, a report's id or what it says, an IP address, an attested key's hash on a groups line, request or response bodies, the week context, turns, reply text, a
+**Never logged:** a group member's name, secret, id or appeal code, a group's name or id, an invite code, a push token or what a notification says, a report's id or what it says, an IP address, an attested key's hash on a groups line, request or response bodies, the week context, turns, reply text, a
 meal's text or photo, an estimate's items, its `requestId`, the raw key id, attestation or assertion bytes, challenges, the bypass token, signed transactions
 or transaction ids, or upstream error messages (they can quote a request). `test/reply.test.ts` and
 `test/food-estimate.test.ts` check a request's secrets don't appear in its log line.
@@ -1055,6 +1084,8 @@ lists the names.
 | `GROUPS_JOIN_MEMBER_DAILY_LIMIT` | unset (`20`) | same | same |
 | `GROUPS_JOIN_ADDRESS_DAILY_LIMIT` | unset (`100`) | same | same |
 | `CRON_SECRET` | `openssl rand -hex 32` (Sensitive). Vercel sends it with the [daily clean-up](#the-daily-clean-up) | unset: crons run in Production only | any 16 characters or more |
+| `APNS_KEY` | the push key's `.p8` file in base64 (Sensitive), [wave notifications](#wave-notifications) | unset | unset |
+| `APNS_KEY_ID` | its 10-character id | unset | unset |
 
 - `BRAINTRUST_API_KEY` is **never** set in Vercel. It's only for running evals from your own
   machine (`evals/`), in your shell or a local `.env`. The proxy sends nothing to Braintrust:
@@ -1155,6 +1186,6 @@ and every PR, with a throwaway Postgres 16 for the groups tests. It has no secre
 
 ## Secrets
 
-`ANTHROPIC_API_KEY`, `GROUPS_DATABASE_URL`, `CRON_SECRET` and the Upstash variables live in the Vercel project's environment
+`ANTHROPIC_API_KEY`, `GROUPS_DATABASE_URL`, `CRON_SECRET`, `APNS_KEY` and the Upstash variables live in the Vercel project's environment
 variables only. For local development, `vercel env pull .env.local`; `.env*` files (except
 `.env.example`) and `.vercel/` are gitignored. Never commit a key.

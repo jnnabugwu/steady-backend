@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { APPLE_APP_ATTEST_ROOT_PEM } from "./attest/apple-root.js";
 import { ConfigError, readConfig, SUBSCRIPTION_PRODUCTS, type Config } from "./config.js";
+import { ApnsPusher, type Pusher } from "./groups/apns.js";
 import { createGroupsDb, type GroupsDb } from "./groups/db.js";
 import type { ReportNotifier } from "./groups/reports.js";
 import { consoleLogger, type Logger } from "./log.js";
@@ -34,6 +35,8 @@ export interface Deps {
   groupsDb(): GroupsDb;
   /** Emails Jordan about a report. Unset in Production until an email service is chosen (steady-backend#27). */
   reportNotifier?: ReportNotifier;
+  /** Sends wave notifications. Unset or `null` without an Apple push key. */
+  pusher?(): Pusher | null;
   /** Trusted App Attest roots, PEM. Production: Apple's root only. */
   appleRoots: readonly string[];
   now(): Date;
@@ -51,7 +54,7 @@ export type SubscriptionDeps = Pick<Deps, "config" | "store" | "subscriptions" |
 export type AttestDeps = Pick<Deps, "config" | "store" | "appleRoots" | "now" | "randomBytes" | "log">;
 export type CoachDeps = AuthDeps & SubscriptionDeps & Pick<Deps, "upstream" | "log">;
 export type FoodDeps = AuthDeps & SubscriptionDeps & Pick<Deps, "food" | "log">;
-export type GroupsDeps = AuthDeps & Pick<Deps, "groupsDb" | "reportNotifier" | "now" | "randomBytes" | "log">;
+export type GroupsDeps = AuthDeps & Pick<Deps, "groupsDb" | "reportNotifier" | "pusher" | "now" | "randomBytes" | "log">;
 
 let cached: Deps | undefined;
 
@@ -68,6 +71,7 @@ export function productionDeps(): Deps {
     return client;
   };
   let groupsDb: GroupsDb | undefined;
+  let pusher: Pusher | undefined;
   let subscriptions: SubscriptionVerifier | undefined;
   const statusKey = config.inAppPurchaseKey;
   const status = statusKey === undefined ? null : new AppStoreStatusSource(statusKey, config.bundleId);
@@ -96,6 +100,11 @@ export function productionDeps(): Deps {
       if (config.groupsDatabaseUrl === undefined) throw new ConfigError("GROUPS_DATABASE_URL is not set");
       groupsDb = createGroupsDb(config.groupsDatabaseUrl);
       return groupsDb;
+    },
+    pusher() {
+      if (config.apnsKey === undefined) return null;
+      pusher ??= new ApnsPusher(config.apnsKey, config.bundleId);
+      return pusher;
     },
     appleRoots: [APPLE_APP_ATTEST_ROOT_PEM],
     now: () => new Date(),

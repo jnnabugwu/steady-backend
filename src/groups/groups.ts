@@ -271,7 +271,7 @@ export function removeFromGroup(
  * A group they ran goes to the person they picked, or else its
  * longest-standing member; its invite stops working, so the new person decides
  * who joins. A group with nobody left is deleted. Out of their last group,
- * their stones and waves are deleted.
+ * their stones, waves and push tokens are deleted.
  */
 export async function takeOut(client: pg.PoolClient, memberId: MemberId, groupIds: readonly GroupId[]): Promise<void> {
   await client.query("delete from memberships where member_id = $1 and group_id = any($2::uuid[])", [memberId, groupIds]);
@@ -292,4 +292,5 @@ export async function takeOut(client: pg.PoolClient, memberId: MemberId, groupId
   if ((await countGroups(client, memberId)) > 0) return;
   await client.query("delete from stones where member_id = $1", [memberId]);
   await client.query("delete from waves where from_member_id = $1 or to_member_id = $1", [memberId]);
+  await client.query("delete from push_devices where member_id = $1", [memberId]);
 }

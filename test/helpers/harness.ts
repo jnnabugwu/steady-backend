@@ -1,5 +1,6 @@
 import { readConfig, type Config } from "../../src/config.js";
 import { appStoreVerifier, type Deps } from "../../src/deps.js";
+import type { Pusher } from "../../src/groups/apns.js";
 import type { GroupsDb } from "../../src/groups/db.js";
 import type { ReportNotifier } from "../../src/groups/reports.js";
 import type { SubscriptionStatusSource } from "../../src/subscription/subscription.js";
@@ -52,6 +53,8 @@ export function makeDeps(
     groupsDb?: GroupsDb;
     /** Default: none, as in Production. */
     reportNotifier?: ReportNotifier;
+    /** Default: none, as without a push key. */
+    pusher?: Pusher;
   } = {},
 ): TestDeps {
   const config = testConfig(options.env);
@@ -74,6 +77,7 @@ export function makeDeps(
       return options.groupsDb;
     },
     ...(options.reportNotifier === undefined ? {} : { reportNotifier: options.reportNotifier }),
+    pusher: () => options.pusher ?? null,
     appleRoots: options.roots ?? [],
     now: () => clock.now,
     randomBytes: (size) => {

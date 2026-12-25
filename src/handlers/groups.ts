@@ -24,6 +24,8 @@ import { hashAddress, hashInviteCode, readInviteCode } from "../groups/invites.j
 import { groupLimit, INACTIVE_MONTHS } from "../groups/limits.js";
 import { createMember, deleteMember, renameMember, wasNameReset } from "../groups/members.js";
 import { checkName, GROUP_NAME_MAX } from "../groups/name.js";
+import { PUSH_ENVIRONMENTS } from "../groups/apns.js";
+import { forgetDevice, isTimeZone, pushWave, registerDevice } from "../groups/push.js";
 import { createReport, REPORT_REASONS, tellNotifier, type ReportTarget } from "../groups/reports.js";
 import { readWeek, replaceWeek, STONE_STATES } from "../groups/stones.js";
 import { listWaves, sendWave } from "../groups/waves.js";
@@ -43,7 +45,7 @@ type GroupsLogFields = Pick<LogEntry, "code" | "reason" | "alert">;
 
 type Reject = (code: ErrorCode, reason?: string, limit?: LimitResult & { ok: false }) => Response;
 /** Puts `alert` on the log line of a request that worked. */
-type Alert = (alert: "report_not_emailed" | "clean_up_unfinished") => void;
+type Alert = (alert: "report_not_emailed" | "clean_up_unfinished" | "wave_not_pushed", reason?: string) => void;
 
 /** The kill switch, the one log line and unexpected failures, the same for every groups endpoint. */
 async function groupsRequest(
@@ -58,8 +60,8 @@ async function groupsRequest(
     fields = { code, ...(reason === undefined ? {} : { reason }) };
     return jsonError(code, limit, HTTP_STATUS[code]);
   };
-  const alert: Alert = (what) => {
-    fields = { alert: what };
+  const alert: Alert = (what, reason) => {
+    fields = { alert: what, ...(reason === undefined ? {} : { reason }) };
   };
   let response: Response;
   try {
@@ -356,12 +358,40 @@ export function handleReadWeek(request: Request, deps: GroupsDeps): Promise<Resp
   });
 }
 
-/** `POST /api/groups/waves` with `{memberId, day}`, your own today. `204`, also when you'd already waved. */
+/**
+ * `POST /api/groups/waves` with `{memberId, day}`, your own today. `204`, also
+ * when you'd already waved, and whether or not they could be notified.
+ */
 export function handleWave(request: Request, deps: GroupsDeps): Promise<Response> {
-  return memberRequest("groups.wave", request, deps, WaveBody, async (from, { memberId: to, day }, reject) => {
+  return memberRequest("groups.wave", request, deps, WaveBody, async (from, { memberId: to, day }, reject, alert) => {
     if (!isTodaySomewhere(day, deps.now())) return reject("bad_request", "not_today");
     const result = await sendWave(deps.groupsDb(), { from, to, day });
-    return result.ok ? noContent() : reject(result.code);
+    if (!result.ok) return reject(result.code);
+    const problem = result.isNew ? await pushWave(deps.groupsDb(), () => deps.pusher?.() ?? null, { from, to }, deps.now()) : null;
+    if (problem !== null) alert("wave_not_pushed", problem);
+    return noContent();
+  });
+}
+
+const token = z.string().regex(/^[0-9a-f]{64,200}$/i).toLowerCase();
+const PushBody = z.discriminatedUnion("on", [
+  z.strictObject({ on: z.literal(true), token, environment: z.enum(PUSH_ENVIRONMENTS), timeZone: z.string().max(64) }),
+  z.strictObject({ on: z.literal(false), token }),
+]);
+
+/**
+ * `POST /api/groups/push`: `{on: true, token, environment, timeZone}` sends this
+ * device wave notifications, `{on: false, token}` stops them. `204`.
+ */
+export function handlePush(request: Request, deps: GroupsDeps): Promise<Response> {
+  return memberRequest("groups.push", request, deps, PushBody, async (memberId, body, reject) => {
+    if (!body.on) {
+      await forgetDevice(deps.groupsDb(), memberId, body.token);
+      return noContent();
+    }
+    if (!isTimeZone(body.timeZone)) return reject("bad_request", "time_zone");
+    const result = await registerDevice(deps.groupsDb(), memberId, body, deps.now());
+    return result.ok ? noContent() : refuseChange(result.code, reject);
   });
 }
 
@@ -433,5 +463,6 @@ export const SHARED_ENDPOINTS: Record<string, Partial<Record<string, Endpoint>>>
   },
   "/api/groups/report": { POST: { route: "groups.report", handle: handleReport } },
   "/api/groups/left-seen": { POST: { route: "groups.left_seen", handle: handleLeftSeen } },
+  "/api/groups/push": { POST: { route: "groups.push", handle: handlePush } },
   "/api/groups/clean-up": { GET: { route: "groups.clean_up", handle: handleCleanUp } },
 };

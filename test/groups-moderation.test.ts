@@ -34,7 +34,7 @@ describe.skipIf(skipWithoutPostgres)("handling reports (Postgres)", () => {
   });
   afterAll(() => pg?.drop());
   beforeEach(async () => {
-    await pg.db.query("truncate members, groups, memberships, invites, stones, waves, reports, bans, left_groups");
+    await pg.db.query("truncate members, groups, memberships, invites, stones, waves, reports, bans, left_groups, push_devices");
     deps = makeDeps({ groupsDb: pg.db });
   });
 
