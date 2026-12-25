@@ -60,10 +60,10 @@ export default tseslint.config(
   },
   boundary(["src/coach/**"], ["food", "groups", "handlers"], ["pg"]),
   boundary(["src/food/**"], ["coach", "groups", "handlers"], ["pg"]),
-  boundary(["src/groups/**"], ["coach", "food", "subscription", "handlers"], ["@anthropic-ai/sdk"]),
+  boundary(["src/groups/**"], ["coach", "food", "subscription", "handlers"], ["@anthropic-ai/sdk", "../request.js"]),
   boundary(["src/handlers/reply.ts"], ["food", "groups"], ["pg"]),
   boundary(["src/handlers/food.ts"], ["coach", "groups"], ["pg"]),
-  boundary(["src/handlers/groups.ts"], ["coach", "food", "subscription"], ["@anthropic-ai/sdk"]),
+  boundary(["src/handlers/groups.ts"], ["coach", "food", "subscription"], ["@anthropic-ai/sdk", "../request.js"]),
   // Shared code. src/deps.ts is left out: it builds everything.
   boundary(
     ["src/*.ts", "src/attest/**", "src/store/**", "src/subscription/**", "src/handlers/attest.ts"],

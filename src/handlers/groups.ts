@@ -119,19 +119,11 @@ export function handleCreateMember(request: Request, deps: GroupsDeps): Promise<
 
 /** `PATCH /api/groups/members/me` with `{name}`: changes the member's name everywhere. `204`. */
 export function handleRenameMember(request: Request, deps: GroupsDeps): Promise<Response> {
-  return groupsRequest("groups.me.update", deps, async (reject) => {
-    const auth = await authenticateMember(request, deps);
-    if (!auth.ok) return refuseMember(auth, reject);
-    const limit = await checkMemberLimit(deps.store(), auth.memberId, deps.config, deps.now());
-    if (!limit.ok) return reject("rate_limited", limit.scope, limit);
-    const body = await readBody(request, MAX_BODY_BYTES);
-    if (body === null) return reject("bad_request", "too_large");
-    const parsed = parseNameBody(body);
-    if (!parsed.ok) return reject(parsed.code, parsed.reason);
+  return memberRequest("groups.me.update", request, deps, NameBody, async (memberId, body, reject) => {
+    const checked = checkName(body.name);
+    if (!checked.ok) return reject("invalid_name", checked.reason);
     // Deleted since the check above, from another device.
-    if (!(await renameMember(deps.groupsDb(), auth.memberId, parsed.name))) {
-      return reject("member_auth_failed", "credentials");
-    }
+    if (!(await renameMember(deps.groupsDb(), memberId, checked.name))) return reject("member_auth_failed", "credentials");
     return noContent();
   });
 }

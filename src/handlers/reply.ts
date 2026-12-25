@@ -1,12 +1,12 @@
 import type { BetaMessage, BetaRawMessageStreamEvent } from "@anthropic-ai/sdk/resources/beta/messages/messages";
-import { authenticateReply } from "../auth.js";
 import { buildCoachParams } from "../coach/prompt.js";
 import { MAX_BODY_BYTES, parseCoachRequest } from "../coach/request.js";
 import type { CoachDeps } from "../deps.js";
 import { failureReason } from "../failure.js";
-import { encodeEvent, HTTP_STATUS, readBody, SSE_HEADERS, sseError, type CoachEvent, type ErrorCode } from "../http.js";
+import { encodeEvent, HTTP_STATUS, SSE_HEADERS, sseError, type CoachEvent, type ErrorCode } from "../http.js";
 import type { LogEntry } from "../log.js";
-import { checkLimits, refundCounts, type LimitScope } from "../rate-limit.js";
+import { checkLimits } from "../rate-limit.js";
+import { readVerifiedBody, refundOnce, requestLog } from "../request.js";
 import { checkSubscription } from "../subscription/subscription.js";
 import { classifyUpstreamError, describeUpstreamError } from "../upstream.js";
 
@@ -74,36 +74,15 @@ function usageFields(message: BetaMessage): Partial<LogEntry> {
  * `error`. If the app cancels, the upstream request is aborted.
  */
 export async function handleReply(request: Request, deps: CoachDeps): Promise<Response> {
-  const started = Date.now();
-  const fields: Partial<LogEntry> = {};
-  let logged = false;
-  const log = (status: number, extra: Partial<LogEntry> = {}) => {
-    if (logged) return;
-    logged = true;
-    deps.log({ route: "coach.reply", status, latencyMs: Date.now() - started, ...fields, ...extra });
-  };
-  const reject = (code: ErrorCode, reason?: string, limit?: { retryAfter: number; scope: LimitScope }): Response => {
-    log(HTTP_STATUS[code], { code, ...(reason === undefined ? {} : { reason }) });
-    return sseError(code, limit);
-  };
+  const { started, fields, log, reject } = requestLog("coach.reply", deps, sseError);
 
   try {
     // The kill switch comes first and touches nothing else.
     if (!deps.config.coachEnabled) return reject("coach_disabled");
 
-    const body = await readBody(request, MAX_BODY_BYTES);
-    if (body === null) return reject("bad_request", "too_large");
-
-    const auth = await authenticateReply(request, body, deps);
-    if (!auth.ok) return reject("attestation_failed", auth.reason);
-    fields.key = auth.subject;
-
-    let text: string;
-    try {
-      text = new TextDecoder("utf-8", { fatal: true }).decode(body);
-    } catch {
-      return reject("bad_request", "utf8");
-    }
+    const verified = await readVerifiedBody(request, MAX_BODY_BYTES, deps, fields);
+    if (!verified.ok) return reject(verified.code, verified.reason);
+    const { auth, text } = verified;
     const parsed = parseCoachRequest(text);
     if (!parsed.ok) return reject("bad_request", parsed.reason);
     fields.kind = parsed.request.kind;
@@ -123,21 +102,8 @@ export async function handleReply(request: Request, deps: CoachDeps): Promise<Re
     if (!limit.ok) return reject("rate_limited", limit.scope, { retryAfter: limit.retryAfter, scope: limit.scope });
     if (limit.globalAlert) fields.alert = "global_daily_limit";
 
-    // A reply that fails doesn't count: give back what was counted, at most
-    // once. Best-effort: `refunded` is logged only once the decrement is done.
-    let refundStarted = false;
-    const refund = async () => {
-      if (refundStarted) return;
-      refundStarted = true;
-      try {
-        await refundCounts(store, limit.counted);
-        fields.refunded = true;
-      } catch {
-        // A count not given back costs the person one reply; the reply's
-        // own failure is what the app needs to hear about.
-        fields.refunded = false;
-      }
-    };
+    // A reply that fails doesn't count.
+    const refund = refundOnce(store, limit.counted, fields);
 
     try {
       return await streamReply(deps, buildCoachParams(parsed.request), log, fields, started, refund);
