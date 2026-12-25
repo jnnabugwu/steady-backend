@@ -57,6 +57,19 @@ export interface Config {
    * `APPLE_IAP_ISSUER_ID` are. Without it the recheck is skipped.
    */
   inAppPurchaseKey: { privateKey: string; keyId: string; issuerId: string } | undefined;
+  /**
+   * `GROUPS_ENABLED === "true"`. Groups' own switch: `coachEnabled` doesn't
+   * touch it, nor it the coach. Deleting a member works even when it's off.
+   */
+  groupsEnabled: boolean;
+  /** The groups Postgres (`GROUPS_DATABASE_URL`). Only the groups endpoints use it. */
+  groupsDatabaseUrl: string | undefined;
+  /** New members per attested device per UTC day (`GROUPS_CREATE_DAILY_LIMIT`). */
+  groupsCreateDailyLimit: number;
+  /** New members across all devices per UTC day (`GROUPS_CREATE_GLOBAL_DAILY_LIMIT`). */
+  groupsCreateGlobalDailyLimit: number;
+  /** Requests per member per UTC day (`GROUPS_MEMBER_DAILY_LIMIT`). */
+  groupsMemberDailyLimit: number;
 }
 
 /** The coach's subscription products (steady: `SteadySubscriptionIds`). */
@@ -77,6 +90,12 @@ export const DEFAULT_FOOD_DESCRIBED_DAILY_LIMIT = 15;
 export const DEFAULT_APP_APPLE_ID = 6826394186;
 /** Calls a day across all TestFlight and App Review installs: the backstop if a public TestFlight link leaks. */
 export const DEFAULT_TESTFLIGHT_GLOBAL_DAILY_LIMIT = 200;
+
+/** One is normal; a few more cover someone who deletes their data and joins again. */
+export const DEFAULT_GROUPS_CREATE_DAILY_LIMIT = 5;
+export const DEFAULT_GROUPS_CREATE_GLOBAL_DAILY_LIMIT = 500;
+/** Far above real use (a few requests each time the app opens). */
+export const DEFAULT_GROUPS_MEMBER_DAILY_LIMIT = 1000;
 
 /** A setting is present but unusable. The handlers answer `server_error`. */
 export class ConfigError extends Error {
@@ -151,5 +170,10 @@ export function readConfig(env: Env): Config {
     testFlightFreeAccess: testFlightFreeAccess === "true",
     testFlightGlobalDailyLimit: positiveInt(env, "TESTFLIGHT_GLOBAL_DAILY_LIMIT", DEFAULT_TESTFLIGHT_GLOBAL_DAILY_LIMIT),
     inAppPurchaseKey: inAppPurchaseKey(env),
+    groupsEnabled: env.GROUPS_ENABLED === "true",
+    groupsDatabaseUrl: nonEmpty(env.GROUPS_DATABASE_URL),
+    groupsCreateDailyLimit: positiveInt(env, "GROUPS_CREATE_DAILY_LIMIT", DEFAULT_GROUPS_CREATE_DAILY_LIMIT),
+    groupsCreateGlobalDailyLimit: positiveInt(env, "GROUPS_CREATE_GLOBAL_DAILY_LIMIT", DEFAULT_GROUPS_CREATE_GLOBAL_DAILY_LIMIT),
+    groupsMemberDailyLimit: positiveInt(env, "GROUPS_MEMBER_DAILY_LIMIT", DEFAULT_GROUPS_MEMBER_DAILY_LIMIT),
   };
 }

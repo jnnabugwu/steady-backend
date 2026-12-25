@@ -16,11 +16,15 @@ description or a photo (`POST /api/food/estimate`).
   its own allowance, 5 photo and 15 described food estimates a day), with per-device limits
   otherwise, a global daily backstop and a kill switch.
 
-It's **stateless**: every request carries the whole conversation (or the whole meal), and
+It also has the start of **groups** (`/api/groups/…`): a few friends who can see each other's
+stones. See [Groups](#groups).
+
+The coach and food endpoints are **stateless**: every request carries the whole conversation (or the whole meal), and
 nothing about a conversation or a meal is stored. Redis holds only one-time challenges, each
 attested key's public key and counter, daily request counts, a count per food estimate's
 `requestId` (a random id the app makes, never anything from the meal), and which attested
-keys have used each subscription.
+keys have used each subscription. Groups keep theirs in a separate Postgres database, which the
+coach and food endpoints never read.
 
 Design and tasks: [jnnabugwu/steady#149](https://github.com/jnnabugwu/steady/issues/149)
 (tracking: [#155](https://github.com/jnnabugwu/steady/issues/155)). The app side:
@@ -31,6 +35,7 @@ Design and tasks: [jnnabugwu/steady#149](https://github.com/jnnabugwu/steady/iss
 
 - [API contract](#api-contract)
   - [`POST /api/food/estimate`](#post-apifoodestimate)
+- [Groups](#groups)
 - [Server-owned instructions](#server-owned-instructions)
 - [Model settings](#model-settings)
 - [App Attest verification](#app-attest-verification)
@@ -44,7 +49,7 @@ Design and tasks: [jnnabugwu/steady#149](https://github.com/jnnabugwu/steady/iss
 
 ## API contract
 
-Four endpoints, all under one base URL (one per Vercel environment; the app takes it
+These endpoints and the [groups](#groups) ones are all under one base URL (one per Vercel environment; the app takes it
 from build config). Every response has `cache-control: no-store`.
 
 ### Flow
@@ -445,6 +450,87 @@ Settings → Deployment Protection), or have debug builds send Vercel's
 `x-vercel-protection-bypass: <Protection Bypass for Automation secret>` header as well.
 Production deployments are public; App Attest is what protects them.
 
+## Groups
+
+Decision: steady `docs/technical_decisions.md`, "Groups: a few friends, a small server, no
+sign-up", and "Groups: privacy, reports and bans". So far there are members and their secrets; the tables for groups, invites, stones,
+waves, reports and bans exist, and their endpoints come next (#26, #27).
+
+### Members
+
+A member is a name, a random id and a 256-bit secret. There's no email, password or recovery.
+
+| Request | Auth | Body | Success |
+|---|---|---|---|
+| `POST /api/groups/members` | App Attest, with the same headers as a coach reply | `{"name": "Maya"}` | `201 {"memberId": "<uuid>", "secret": "<43 characters>"}` |
+| `PATCH /api/groups/members/me` | member headers | `{"name": "Mina"}` | `204` |
+| `DELETE /api/groups/members/me` | member headers | none | `204` |
+
+- **The secret is sent once**, in the `201`. Keep it in the Keychain. The server stores only
+  its SHA-256, so it can't be sent again: if that response is lost, create a new member.
+- **Member headers:** `x-steady-member-id` and `x-steady-member-secret`, both as they came.
+  Every groups endpoint except creating a member uses them, and none of those need App Attest.
+- **Delete** removes the member's name, memberships, stones, and the waves they sent and
+  received. A group they ran passes to its longest-standing member, or is deleted if it's empty.
+  A report they sent stays, without saying who sent it. Reports about them go.
+- **A ban** deletes the member the same way and keeps only their secret's SHA-256, the day and
+  the reason, for a year. The check is here; the command that bans someone comes with #27.
+- **Name rules:** trimmed, 1 to 24 Unicode code points, something visible, no control or
+  invisible formatting characters, and not on a short list of blocked words
+  (`src/groups/name.ts`).
+
+Errors are `{"error": {"code": "..."}}`:
+
+| `code` | HTTP | Meaning | What the app does |
+|---|---|---|---|
+| `invalid_name` | `422` | The name breaks a rule above. | Ask for another name. |
+| `member_auth_failed` | `401` | Headers missing or malformed, a wrong secret, or a member who never existed or was deleted. Always the same answer. | Join again as a new member. |
+| `member_banned` | `403` | This secret was banned from groups in the last year. Comes with `appealCode`, e.g. `{"error": {"code": "member_banned", "appealCode": "K7QM-2XRD"}}`: 8 letters and digits, always the same for one ban. | Keep the secret, say they can't use groups, show the code to quote in an email, and don't offer to create or join one. |
+| `attestation_failed` | `401` | Creating a member only: as for the coach. | Re-attest once, then retry once. |
+| `rate_limited` | `429` | With `retryAfter` and `scope`: `device` or `global` (creating), `member` (everything else). | Try later. |
+| `groups_disabled` | `503` | The kill switch is off. Never for a delete. | Say groups are off right now. |
+| `bad_request` | `400` | Malformed body. | A bug: don't retry. |
+| `server_error` | `500` | Anything else. | Try later. |
+
+**Limits**, per UTC day, counted in Redis apart from the coach's: `GROUPS_CREATE_DAILY_LIMIT` (5)
+new members per device, `GROUPS_CREATE_GLOBAL_DAILY_LIMIT` (500) across all devices, and
+`GROUPS_MEMBER_DAILY_LIMIT` (1,000) requests per member. Deleting isn't limited.
+
+**Kill switch:** groups answer only when `GROUPS_ENABLED` is exactly `true`. Off, they answer
+`groups_disabled` before touching Redis or Postgres. The one exception is
+`DELETE /api/groups/members/me`, which always works, so people can delete their data while groups
+are paused. The switch is separate from `COACH_ENABLED`: neither affects the other.
+
+### A member and an attest key are never together
+
+The coach uses the same App Attest key, so storing or logging it with a member would tie coach
+use to a named person. The key is checked when a member is created, counted in Redis for the day,
+and forgotten. No table has a column for it, the log line for creating a member leaves out `key`,
+and `members` keeps days rather than times so a row can't be matched to a coach log line.
+`test/groups-members.test.ts` checks all of this, and lists every column so a new one gets a look.
+
+### Groups database
+
+Postgres on Neon, through `GROUPS_DATABASE_URL`. Use its pooled connection string, and require TLS
+(`sslmode=verify-full`).
+
+**There is one database, for Production only.** Never set its connection string in Preview or
+Development: unfinished code would run on real people's data. So groups stay off in Preview, and
+debug builds, which talk to Preview, can't use them. Test groups with `npm test`, or `vercel dev`
+and a local Postgres. The first check on a real phone is a TestFlight build, against the live
+database. To test groups in Preview later, give it a separate Neon project, not a branch: a branch
+copies its parent's data.
+
+Migrations are the SQL files in `migrations/`, applied in name order, once each, in one
+transaction. Nothing applies them on deploy: run this against Production **before** merging
+code that needs them, since merging deploys. It prints the database's name and host first.
+
+```sh
+GROUPS_DATABASE_URL=... npm run db:migrate
+```
+
+Never edit a migration that has been applied; add the next number.
+
 ## Server-owned instructions
 
 `src/coach/instructions.ts` and `src/coach/weekly.ts` hold the coach's instructions,
@@ -731,7 +817,11 @@ asking Apple, `cache_error` when Redis failed), a 12-hex-char hash of the subscr
 `new`, `free` for a retry not counted again, `counted` for one past the free retries), and `refunded` for a failed reply: `true` when its counts were
 given back, `false` when giving them back failed.
 
-**Never logged:** request or response bodies, the week context, turns, reply text, a
+Groups lines (`groups.members.create`, `groups.me.update`, `groups.me.delete`) have only the
+route, status, latency, error code and reason. For `server_error` the reason is a Postgres or
+Node error code (`42P01`, `ECONNREFUSED`), `config` or `unexpected`, never the error's message.
+
+**Never logged:** a group member's name, secret, id or appeal code, an attested key's hash on a groups line, request or response bodies, the week context, turns, reply text, a
 meal's text or photo, an estimate's items, its `requestId`, the raw key id, attestation or assertion bytes, challenges, the bypass token, signed transactions
 or transaction ids, or upstream error messages (they can quote a request). `test/reply.test.ts` and
 `test/food-estimate.test.ts` check a request's secrets don't appear in its log line.
@@ -769,6 +859,11 @@ lists the names.
 | `APPLE_IAP_PRIVATE_KEY` | the In-App Purchase key's whole `.p8` text (Sensitive) | unset, or the same to test the recheck | unset |
 | `APPLE_IAP_KEY_ID` | its 10-character Key ID (Sensitive) | as above | unset |
 | `APPLE_IAP_ISSUER_ID` | the App Store Connect Issuer ID (Sensitive) | as above | unset |
+| `GROUPS_ENABLED` | unset until groups ship, then `true` | **unset**: no database | `true`, with a local Postgres |
+| `GROUPS_DATABASE_URL` | the production groups database (Sensitive) | **unset, never the production one** | a local Postgres, never the production one |
+| `GROUPS_CREATE_DAILY_LIMIT` | unset (`5`) | unset | e.g. `200`: every bypass request shares one count |
+| `GROUPS_CREATE_GLOBAL_DAILY_LIMIT` | unset (`500`) | same | same |
+| `GROUPS_MEMBER_DAILY_LIMIT` | unset (`1000`) | same | same |
 
 - `BRAINTRUST_API_KEY` is **never** set in Vercel. It's only for running evals from your own
   machine (`evals/`), in your shell or a local `.env`. The proxy sends nothing to Braintrust:
@@ -849,17 +944,26 @@ text never in the system prompt), every SSE path (each stop reason, refusal befo
 mid-stream, fallback, upstream errors before and mid-stream, cancel), the guardrails, the
 kill switch, rate limits, attestation and assertion verification against generated
 fixtures (each check failing on its own), the challenge and counter rules, and the dev
-bypass being rejected in production. `test/food-estimate.test.ts` runs the food estimate the
+bypass being rejected in production. The groups tests run against a **real Postgres**, from
+`GROUPS_TEST_DATABASE_URL`: its role must be able to create databases, and each test file makes
+its own and drops it, so the one in the URL is never touched. Without the variable those tests
+are skipped locally and fail in CI. For example:
+
+```sh
+GROUPS_TEST_DATABASE_URL=postgres://localhost/postgres npm test
+```
+
+`test/food-estimate.test.ts` runs the food estimate the
 way a phone sends it (a registered key, an assertion over the whole body, a signed
 subscription transaction; no bypass) through its limits, refunds and errors. No test calls Anthropic or Redis: the client is a
 scripted fake and the store is in memory. `UpstashStore` itself is thin and exercised by
 the smoke script against a deployment.
 
 `.github/workflows/ci.yml` runs `npm ci`, lint, typecheck and test on every push to `main`
-and every PR. It has no secrets.
+and every PR, with a throwaway Postgres 16 for the groups tests. It has no secrets.
 
 ## Secrets
 
-`ANTHROPIC_API_KEY` and the Upstash variables live in the Vercel project's environment
+`ANTHROPIC_API_KEY`, `GROUPS_DATABASE_URL` and the Upstash variables live in the Vercel project's environment
 variables only. For local development, `vercel env pull .env.local`; `.env*` files (except
 `.env.example`) and `.vercel/` are gitignored. Never commit a key.

@@ -1,5 +1,6 @@
 import { readConfig, type Config } from "../../src/config.js";
 import { appStoreVerifier, type Deps } from "../../src/deps.js";
+import type { GroupsDb } from "../../src/groups/db.js";
 import type { SubscriptionStatusSource } from "../../src/subscription/subscription.js";
 import type { LogEntry } from "../../src/log.js";
 import { MemoryStore } from "../../src/store/memory.js";
@@ -24,6 +25,7 @@ export interface TestDeps extends Deps {
 export function testConfig(env: Record<string, string> = {}): Config {
   return readConfig({
     COACH_ENABLED: "true",
+    GROUPS_ENABLED: "true",
     ANTHROPIC_API_KEY: "test-key-not-real",
     APP_ATTEST_ENV: "development",
     VERCEL_ENV: "preview",
@@ -43,6 +45,8 @@ export function makeDeps(
     /** The store's status API for the daily recheck. Default: none configured. */
     status?: SubscriptionStatusSource;
     now?: Date;
+    /** A real Postgres (`test/helpers/postgres.ts`). Without it, touching the groups database fails the test. */
+    groupsDb?: GroupsDb;
   } = {},
 ): TestDeps {
   const config = testConfig(options.env);
@@ -60,6 +64,10 @@ export function makeDeps(
     food: () => foodFake,
     subscriptions: () => subscriptions,
     subscriptionStatus: () => options.status ?? null,
+    groupsDb: () => {
+      if (options.groupsDb === undefined) throw new Error("this test has no groups database");
+      return options.groupsDb;
+    },
     appleRoots: options.roots ?? [],
     now: () => clock.now,
     randomBytes: (size) => {

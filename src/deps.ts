@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { APPLE_APP_ATTEST_ROOT_PEM } from "./attest/apple-root.js";
 import { ConfigError, readConfig, SUBSCRIPTION_PRODUCTS, type Config } from "./config.js";
+import { createGroupsDb, type GroupsDb } from "./groups/db.js";
 import { consoleLogger, type Logger } from "./log.js";
 import type { ProxyStore } from "./store/store.js";
 import { UpstashStore } from "./store/upstash.js";
@@ -28,6 +29,8 @@ export interface Deps {
   subscriptions(): SubscriptionVerifier;
   /** The store's status API for the daily recheck, or `null` without an In-App Purchase key. */
   subscriptionStatus(): SubscriptionStatusSource | null;
+  /** The groups database. Only the groups endpoints may call it. */
+  groupsDb(): GroupsDb;
   /** Trusted App Attest roots, PEM. Production: Apple's root only. */
   appleRoots: readonly string[];
   now(): Date;
@@ -49,6 +52,7 @@ export function productionDeps(): Deps {
     client = new Anthropic({ apiKey: config.anthropicApiKey, ...UPSTREAM_CLIENT_OPTIONS });
     return client;
   };
+  let groupsDb: GroupsDb | undefined;
   let subscriptions: SubscriptionVerifier | undefined;
   const statusKey = config.inAppPurchaseKey;
   const status = statusKey === undefined ? null : new AppStoreStatusSource(statusKey, config.bundleId);
@@ -72,6 +76,12 @@ export function productionDeps(): Deps {
       return subscriptions;
     },
     subscriptionStatus: () => status,
+    groupsDb() {
+      if (groupsDb !== undefined) return groupsDb;
+      if (config.groupsDatabaseUrl === undefined) throw new ConfigError("GROUPS_DATABASE_URL is not set");
+      groupsDb = createGroupsDb(config.groupsDatabaseUrl);
+      return groupsDb;
+    },
     appleRoots: [APPLE_APP_ATTEST_ROOT_PEM],
     now: () => new Date(),
     randomBytes: (size) => new Uint8Array(randomBytes(size)),

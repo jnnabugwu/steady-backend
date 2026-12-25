@@ -2,8 +2,9 @@
  * What the proxy keeps in Redis. No conversation text, ever: one-time
  * challenges, each attested key's public key and counter, daily request
  * counts, how many times each food estimate's `requestId` was taken (a
- * random id the app made, never anything from the meal), and which attested
- * keys have used each subscription. Production uses Upstash (`upstash.ts`); tests use `memory.ts`.
+ * random id the app made, never anything from the meal), which attested
+ * keys have used each subscription, and the groups endpoints' daily counts
+ * (by attested key for new members, by member after that, never both). Production uses Upstash (`upstash.ts`); tests use `memory.ts`.
  */
 
 /** An attested App Attest key. */

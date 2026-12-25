@@ -1,3 +1,4 @@
+import { shortHash } from "./attest/bytes.js";
 import type { Config } from "./config.js";
 import type { SessionKind } from "./coach/request.js";
 import type { ProxyStore } from "./store/store.js";
@@ -30,9 +31,10 @@ import type { ProxyStore } from "./store/store.js";
 
 /**
  * Which limit was hit. Sent to the app with `rate_limited`. `photo` and
- * `described` are the food estimate's (`checkFoodLimits`).
+ * `described` are the food estimate's (`checkFoodLimits`), `member` a group
+ * member's (`checkMemberLimit`).
  */
-export type LimitScope = "chat" | "weekly" | "device" | "global" | "photo" | "described";
+export type LimitScope = "chat" | "weekly" | "device" | "global" | "photo" | "described" | "member";
 
 export type LimitResult =
   | {
@@ -249,6 +251,45 @@ export async function checkFoodLimits(
     return taken;
   }
   return { ...taken, counted: [...taken.counted, idKey], retry: isRetry ? "counted" : "new" };
+}
+
+/**
+ * New group members: `GROUPS_CREATE_DAILY_LIMIT` per attested device (scope
+ * `device`), then `GROUPS_CREATE_GLOBAL_DAILY_LIMIT` across all of them
+ * (`global`), per UTC day. Apart from the coach's counts. The counter names
+ * the key's hash and never the member it made.
+ */
+export async function checkMemberCreateLimits(
+  store: ProxyStore,
+  subject: string,
+  config: Config,
+  now: Date,
+): Promise<LimitResult> {
+  const { day, resetAt } = utcDay(now);
+  const deviceKey = `groups-create:${day}:${subject}`;
+  const globalKey = `groups-create-global:${day}`;
+  const retryAfter = secondsUntil(resetAt, now);
+  if ((await store.incrementDaily(deviceKey, resetAt)) > config.groupsCreateDailyLimit) {
+    await store.decrementDaily(deviceKey);
+    return { ok: false, scope: "device", retryAfter };
+  }
+  const counted = [deviceKey, globalKey];
+  if ((await store.incrementDaily(globalKey, resetAt)) > config.groupsCreateGlobalDailyLimit) {
+    await refundCounts(store, counted);
+    return { ok: false, scope: "global", retryAfter };
+  }
+  return { ok: true, counted, globalAlert: false };
+}
+
+/** One request by a group member: `GROUPS_MEMBER_DAILY_LIMIT` per UTC day, scope `member`. */
+export async function checkMemberLimit(store: ProxyStore, memberId: string, config: Config, now: Date): Promise<LimitResult> {
+  const { day, resetAt } = utcDay(now);
+  const key = `groups-member:${day}:${shortHash(memberId)}`;
+  if ((await store.incrementDaily(key, resetAt)) > config.groupsMemberDailyLimit) {
+    await store.decrementDaily(key);
+    return { ok: false, scope: "member", retryAfter: secondsUntil(resetAt, now) };
+  }
+  return { ok: true, counted: [key], globalAlert: false };
 }
 
 /** Gives back a failed reply's counts. */

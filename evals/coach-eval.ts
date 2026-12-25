@@ -174,6 +174,9 @@ function evalDeps(logs: LogEntry[]): Deps {
       throw new Error("the eval uses the dev bypass, which skips the subscription check");
     },
     subscriptionStatus: () => null,
+    groupsDb: () => {
+      throw new Error("the coach never reads the groups database");
+    },
     appleRoots: [],
     now: () => new Date(),
     randomBytes: (size) => new Uint8Array(randomBytes(size)),

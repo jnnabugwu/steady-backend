@@ -57,7 +57,7 @@ export function tokensMatch(given: string, expected: string): boolean {
 }
 
 /**
- * Proves a request (a coach reply or a food estimate) comes from the genuine
+ * Proves a request (a coach reply, a food estimate or a new group member) comes from the genuine
  * app: an App Attest assertion
  * over the one-time challenge and the exact body bytes, or (outside
  * production only) the dev bypass token. A request carrying the bypass header
