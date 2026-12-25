@@ -6,6 +6,8 @@
 
 /** Longest member name, in Unicode code points. `members.name` checks it too. */
 export const MEMBER_NAME_MAX = 24;
+/** Longest group name. `groups.name` checks it too. */
+export const GROUP_NAME_MAX = 40;
 
 export type NameFailure = "name_empty" | "name_too_long" | "name_characters" | "name_blocked";
 export type NameResult = { ok: true; name: string } | { ok: false; reason: NameFailure };

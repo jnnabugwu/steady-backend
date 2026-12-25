@@ -8,11 +8,21 @@
  */
 
 /**
- * The groups endpoints. Their lines never carry a name, a secret or a member
- * id, and never `key`: the coach's lines have it, and the two together would
+ * The groups endpoints. Their lines never carry a name, a secret, an invite
+ * code or a member or group id, and never `key`: the coach's lines have it, and the two together would
  * tie coach use to a named person (`GroupsLogFields` in handlers/groups.ts).
  */
-export type GroupsRoute = "groups.members.create" | "groups.me.update" | "groups.me.delete";
+export type GroupsRoute =
+  | "groups.members.create"
+  | "groups.me.update"
+  | "groups.me.delete"
+  | "groups.list"
+  | "groups.create"
+  | "groups.change"
+  | "groups.invite"
+  | "groups.join"
+  | "groups.leave"
+  | "groups.remove";
 
 export interface LogEntry {
   route: "attest.challenge" | "attest.register" | "coach.reply" | "food.estimate" | GroupsRoute;

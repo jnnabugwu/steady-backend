@@ -1,4 +1,5 @@
 import { inTransaction, type GroupsDb, type Queryable } from "./db.js";
+import { takeOut } from "./groups.js";
 
 /**
  * The `members` table. Nothing here takes an App Attest key: the caller has
@@ -46,29 +47,20 @@ export async function renameMember(db: Queryable, id: string, name: string): Pro
 
 /**
  * Deletes a member with their name, memberships, stones, and the waves they
- * sent and received. A group they ran passes to its longest-standing member,
- * or is deleted if nobody is left. `false` if the member no longer exists.
+ * sent and received. Groups they ran are handed on (`takeOut`). `false` if
+ * the member no longer exists.
  */
 export async function deleteMember(db: GroupsDb, id: string): Promise<boolean> {
   return inTransaction(db, async (client) => {
     // Lock order: migrations/001_groups.sql.
     const member = await client.query("select 1 from members where id = $1 for update", [id]);
     if (member.rowCount !== 1) return false;
-    await client.query(
-      `select 1 from groups where id in (select group_id from memberships where member_id = $1)
+    const { rows } = await client.query<{ id: string }>(
+      `select id from groups where id in (select group_id from memberships where member_id = $1)
        order by id for update`,
       [id],
     );
-    await client.query("delete from memberships where member_id = $1", [id]);
-    await client.query(
-      `update groups g
-       set owner_id = (select member_id from memberships where group_id = g.id order by joined_at, member_id limit 1)
-       where owner_id = $1 and exists (select 1 from memberships where group_id = g.id)`,
-      [id],
-    );
-    // Whatever they still run has nobody left in it.
-    await client.query("delete from groups where owner_id = $1", [id]);
-    // Stones and waves go with the row (on delete cascade).
+    await takeOut(client, id, rows.map((row) => row.id));
     await client.query("delete from members where id = $1", [id]);
     return true;
   });

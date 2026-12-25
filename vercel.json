@@ -5,6 +5,11 @@
     "api/food/estimate.ts": { "maxDuration": 60 },
     "api/attest/challenge.ts": { "maxDuration": 10 },
     "api/attest/register.ts": { "maxDuration": 15 },
+    "api/groups/index.ts": { "maxDuration": 15 },
+    "api/groups/invite.ts": { "maxDuration": 15 },
+    "api/groups/join.ts": { "maxDuration": 15 },
+    "api/groups/leave.ts": { "maxDuration": 15 },
+    "api/groups/remove.ts": { "maxDuration": 15 },
     "api/groups/members/index.ts": { "maxDuration": 15 },
     "api/groups/members/me.ts": { "maxDuration": 15 }
   }

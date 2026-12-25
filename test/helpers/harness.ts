@@ -26,6 +26,7 @@ export function testConfig(env: Record<string, string> = {}): Config {
   return readConfig({
     COACH_ENABLED: "true",
     GROUPS_ENABLED: "true",
+    GROUPS_INVITE_KEY: "invite-key-for-tests-not-a-real-one",
     ANTHROPIC_API_KEY: "test-key-not-real",
     APP_ATTEST_ENV: "development",
     VERCEL_ENV: "preview",

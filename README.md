@@ -453,8 +453,8 @@ Production deployments are public; App Attest is what protects them.
 ## Groups
 
 Decision: steady `docs/technical_decisions.md`, "Groups: a few friends, a small server, no
-sign-up", and "Groups: privacy, reports and bans". So far there are members and their secrets; the tables for groups, invites, stones,
-waves, reports and bans exist, and their endpoints come next (#26, #27).
+sign-up", and "Groups: privacy, reports and bans". So far there are members, groups, invites and membership. The tables for stones,
+waves, reports and bans exist, and their endpoints come next (#27).
 
 ### Members
 
@@ -471,7 +471,7 @@ A member is a name, a random id and a 256-bit secret. There's no email, password
 - **Member headers:** `x-steady-member-id` and `x-steady-member-secret`, both as they came.
   Every groups endpoint except creating a member uses them, and none of those need App Attest.
 - **Delete** removes the member's name, memberships, stones, and the waves they sent and
-  received. A group they ran passes to its longest-standing member, or is deleted if it's empty.
+  received. Groups they ran are handed on ([Going](#going)).
   A report they sent stays, without saying who sent it. Reports about them go.
 - **A ban** deletes the member the same way and keeps only their secret's SHA-256, the day and
   the reason, for a year. The check is here; the command that bans someone comes with #27.
@@ -501,6 +501,78 @@ new members per device, `GROUPS_CREATE_GLOBAL_DAILY_LIMIT` (500) across all devi
 `DELETE /api/groups/members/me`, which always works, so people can delete their data while groups
 are paused. The switch is separate from `COACH_ENABLED`: neither affects the other.
 
+### Groups and invites
+
+All of these take the member headers and count towards `GROUPS_MEMBER_DAILY_LIMIT`. **Ids and codes go
+in the JSON body, never in the URL**, because Vercel's request logs keep URLs.
+
+| Request | Body | Who | Success |
+|---|---|---|---|
+| `GET /api/groups` | none | anyone | `200 {"groupLimit": 3, "groups": [<group>]}` |
+| `POST /api/groups` | `{"name": "Crew"}` | anyone | `201 {"group": <group>}` |
+| `PATCH /api/groups` | `{"groupId", ...changes}` | runs it | `200 {"group": <group>}` |
+| `POST /api/groups/invite` | `{"groupId", "on": true}` | runs it | `201 {"code": "K7QM4XRD", "expiresAt": "<ISO 8601>"}` |
+| `POST /api/groups/invite` | `{"groupId", "on": false}` | runs it | `204` |
+| `POST /api/groups/join` | `{"code": "k7qm-4xrd"}` | anyone | `200 {"group": <group>}` |
+| `POST /api/groups/leave` | `{"groupId"}` | in it | `204` |
+| `POST /api/groups/remove` | `{"groupId", "memberId"}` | runs it | `204` |
+
+A group:
+
+```json
+{
+  "groupId": "<uuid>",
+  "name": "Crew",
+  "youRunIt": true,
+  "inactiveMonths": 2,
+  "members": [{ "memberId": "<uuid>", "name": "Maya", "runsGroup": true }],
+  "running": { "inviteExpiresAt": "<ISO 8601>", "nextMemberId": null, "tookOver": false }
+}
+```
+
+Members are longest-standing first. `running` is there only for whoever runs the group:
+`inviteExpiresAt` is `null` with no working invite, `nextMemberId` is who takes over, and `tookOver` means
+they haven't been told "You run this group now." yet.
+
+**Changes** (any of these, all applied or none):
+
+- `name`: 1 to 40 characters, by the member name rules.
+- `inactiveMonths`: 1, 2 or 3; a new group has 2. If a shorter time would take people out, the
+  answer is `confirm_inactivity` with how many, and nothing changes. Ask, then send it again with
+  `"confirmedLeaving": <that number>`. If it's more people by then, it asks again. The daily
+  clean-up (#27) takes them out, not this request.
+- `nextMemberId`: someone in the group, or `null` for no choice.
+- `tookOverSeen`: `true`, once the app has shown that they run it now.
+
+**Invites.** A code is 8 characters from `34679ACDEFGHJKMNPQRTVWXY`; joining takes it in any case, with
+or without dashes and spaces. It works for 7 days, for as many people as there's room for. It's
+sent once: the database has only `HMAC-SHA-256(GROUPS_INVITE_KEY, code)`, so to show it again, the app
+keeps it or makes a new one. A new code turns off the old one.
+
+**Limits:** 8 people in a group, and `groupLimit` groups per person, both checked with the rows locked. The app
+never has its own number for `groupLimit` (`src/groups/limits.ts`). Wrong codes are limited per UTC day, to
+`GROUPS_JOIN_MEMBER_DAILY_LIMIT` (20) per member and `GROUPS_JOIN_ADDRESS_DAILY_LIMIT` (100) per IP
+address. Redis holds the address only as a keyed hash that changes daily. Codes that work don't count.
+
+| `code` | HTTP | Meaning | What the app does |
+|---|---|---|---|
+| `group_not_found` | `404` | No such group, or they aren't in it. Always the same answer. | Reload the groups. |
+| `not_group_owner` | `403` | Only whoever runs the group can do this. | Reload the groups. |
+| `member_not_in_group` | `404` | The person to remove or pick has gone. | Reload the groups. |
+| `group_limit` | `409` | They're in as many groups as they can be. Comes with `groupLimit`. | Say so, with the number. |
+| `group_full` | `409` | The code works, but the group has 8 people. | "This group is full." It can work later. |
+| `invite_invalid` | `404` | Wrong, expired or turned off. Always the same answer. | Ask for another code. |
+| `confirm_inactivity` | `409` | Comes with `wouldLeave`. | Say how many, and ask. |
+| `rate_limited` | `429` | Also `scope: "address"`, when joining. | Try later. |
+
+#### Going
+
+However someone goes (leaving, being removed or deleting their data), their membership goes at once,
+and with their last group their stones and waves are deleted. Removing someone turns off the
+invite. If they ran the group, it passes to the person they picked, or else the longest-standing
+member, and the invite is turned off. The last person out deletes the group. All of it is `takeOut`
+in `src/groups/groups.ts`.
+
 ### A member and an attest key are never together
 
 The coach uses the same App Attest key, so storing or logging it with a member would tie coach
@@ -516,8 +588,8 @@ Postgres on Neon, through `GROUPS_DATABASE_URL`. Use its pooled connection strin
 
 **There is one database, for Production only.** Never set its connection string in Preview or
 Development: unfinished code would run on real people's data. So groups stay off in Preview, and
-debug builds, which talk to Preview, can't use them. Test groups with `npm test`, or `vercel dev`
-and a local Postgres. The first check on a real phone is a TestFlight build, against the live
+debug builds, which talk to Preview, can't use them. Test groups with `npm test` and
+[`npm run try:groups`](#trying-groups). The first check on a real phone is a TestFlight build, against the live
 database. To test groups in Preview later, give it a separate Neon project, not a branch: a branch
 copies its parent's data.
 
@@ -530,6 +602,13 @@ GROUPS_DATABASE_URL=... npm run db:migrate
 ```
 
 Never edit a migration that has been applied; add the next number.
+
+### Trying groups
+
+`npm run try:groups` needs only a Postgres on your machine (`GROUPS_TEST_DATABASE_URL`, or
+`postgres://localhost/postgres`). It starts a local server, takes three made-up people through starting,
+joining, managing and leaving a group, prints each answer, and drops the database it made. It
+doesn't cover App Attest, Upstash, Neon or Vercel's routing; a TestFlight build does.
 
 ## Server-owned instructions
 
@@ -817,11 +896,11 @@ asking Apple, `cache_error` when Redis failed), a 12-hex-char hash of the subscr
 `new`, `free` for a retry not counted again, `counted` for one past the free retries), and `refunded` for a failed reply: `true` when its counts were
 given back, `false` when giving them back failed.
 
-Groups lines (`groups.members.create`, `groups.me.update`, `groups.me.delete`) have only the
+Groups lines (every route starting `groups.`) have only the
 route, status, latency, error code and reason. For `server_error` the reason is a Postgres or
 Node error code (`42P01`, `ECONNREFUSED`), `config` or `unexpected`, never the error's message.
 
-**Never logged:** a group member's name, secret, id or appeal code, an attested key's hash on a groups line, request or response bodies, the week context, turns, reply text, a
+**Never logged:** a group member's name, secret, id or appeal code, a group's name or id, an invite code, an IP address, an attested key's hash on a groups line, request or response bodies, the week context, turns, reply text, a
 meal's text or photo, an estimate's items, its `requestId`, the raw key id, attestation or assertion bytes, challenges, the bypass token, signed transactions
 or transaction ids, or upstream error messages (they can quote a request). `test/reply.test.ts` and
 `test/food-estimate.test.ts` check a request's secrets don't appear in its log line.
@@ -864,6 +943,9 @@ lists the names.
 | `GROUPS_CREATE_DAILY_LIMIT` | unset (`5`) | unset | e.g. `200`: every bypass request shares one count |
 | `GROUPS_CREATE_GLOBAL_DAILY_LIMIT` | unset (`500`) | same | same |
 | `GROUPS_MEMBER_DAILY_LIMIT` | unset (`1000`) | same | same |
+| `GROUPS_INVITE_KEY` | `openssl rand -base64 32` (Sensitive). Changing it turns every invite off | unset | any 32 characters or more, never the production one |
+| `GROUPS_JOIN_MEMBER_DAILY_LIMIT` | unset (`20`) | same | same |
+| `GROUPS_JOIN_ADDRESS_DAILY_LIMIT` | unset (`100`) | same | same |
 
 - `BRAINTRUST_API_KEY` is **never** set in Vercel. It's only for running evals from your own
   machine (`evals/`), in your shell or a local `.env`. The proxy sends nothing to Braintrust:

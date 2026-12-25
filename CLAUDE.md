@@ -19,7 +19,8 @@ npx vitest run test/reply.test.ts               # one file
 ```
 
 The groups tests need a real Postgres: set `GROUPS_TEST_DATABASE_URL` (README, "Tests and CI").
-Without it `npm test` skips them locally, so a pass doesn't cover Groups.
+Without it `npm test` skips them locally, so a pass doesn't cover Groups. `npm run try:groups` walks
+through Groups over HTTP on this machine.
 
 These cost money or need secrets, so run them only when asked: `npm run eval`,
 `npm run eval:food`, `npm run smoke`.
