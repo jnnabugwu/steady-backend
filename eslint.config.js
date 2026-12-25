@@ -46,6 +46,18 @@ export default tseslint.config(
     files: ["src/log.ts", "scripts/**/*.ts"],
     rules: { "no-console": "off" },
   },
+  {
+    files: ["src/**"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "TSAsExpression > TSTypeReference[typeName.name=/^(MemberId|GroupId)$/]",
+          message: "Check the id with src/groups/ids.ts, so its type is true.",
+        },
+      ],
+    },
+  },
   boundary(["src/coach/**"], ["food", "groups", "handlers"], ["pg"]),
   boundary(["src/food/**"], ["coach", "groups", "handlers"], ["pg"]),
   boundary(["src/groups/**"], ["coach", "food", "subscription", "handlers"], ["@anthropic-ai/sdk"]),

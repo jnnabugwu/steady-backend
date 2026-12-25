@@ -1,6 +1,7 @@
 import type pg from "pg";
 import { errorCode } from "../failure.js";
 import { inTransaction, type GroupsDb, type Queryable } from "./db.js";
+import type { GroupId, MemberId } from "./ids.js";
 import { deleteInvite, findInvite, hashInviteCode, newInviteCode, putInvite } from "./invites.js";
 import { GROUP_SIZE, groupLimit } from "./limits.js";
 
@@ -12,15 +13,15 @@ import { GROUP_SIZE, groupLimit } from "./limits.js";
 
 /** A group as one of its members sees it. */
 export interface GroupView {
-  groupId: string;
+  groupId: GroupId;
   name: string;
   /** Whether the person asking runs it. */
   youRunIt: boolean;
   inactiveMonths: number;
   /** Longest-standing first. */
-  members: { memberId: string; name: string; runsGroup: boolean }[];
+  members: { memberId: MemberId; name: string; runsGroup: boolean }[];
   /** Only for whoever runs it: when the invite stops working (never its code), who takes over, and whether to tell them they run it now. */
-  running?: { inviteExpiresAt: string | null; nextMemberId: string | null; tookOver: boolean };
+  running?: { inviteExpiresAt: string | null; nextMemberId: MemberId | null; tookOver: boolean };
 }
 
 /** Why a change was refused. */
@@ -30,16 +31,16 @@ export type GroupResult = { ok: true; group: GroupView } | { ok: false; code: Re
 const refuse = <C extends string>(code: C) => ({ ok: false as const, code });
 
 /** The groups `memberId` is in, the first they joined first. Only `groupId`, if it's given. */
-export async function listGroups(db: Queryable, memberId: string, now: Date, groupId: string | null = null): Promise<GroupView[]> {
+export async function listGroups(db: Queryable, memberId: MemberId, now: Date, groupId: GroupId | null = null): Promise<GroupView[]> {
   const { rows } = await db.query<{
-    id: string;
+    id: GroupId;
     name: string;
-    owner_id: string;
+    owner_id: MemberId;
     inactive_months: number;
-    next_owner_id: string | null;
+    next_owner_id: MemberId | null;
     handed_over: boolean;
     expires_at: Date | null;
-    members: { id: string; name: string }[];
+    members: { id: MemberId; name: string }[];
   }>(
     `select g.id, g.name, g.owner_id, g.inactive_months, g.next_owner_id, g.handed_over, i.expires_at,
        (select json_agg(json_build_object('id', m.id, 'name', m.name) order by t.joined_at, m.id)
@@ -63,18 +64,18 @@ export async function listGroups(db: Queryable, memberId: string, now: Date, gro
   }));
 }
 
-async function groupFor(db: Queryable, memberId: string, groupId: string, now: Date): Promise<GroupResult> {
+async function groupFor(db: Queryable, memberId: MemberId, groupId: GroupId, now: Date): Promise<GroupResult> {
   const group = (await listGroups(db, memberId, now, groupId))[0];
   if (group === undefined) throw new Error("no such membership");
   return { ok: true, group };
 }
 
-const lockMember = async (client: pg.PoolClient, id: string): Promise<boolean> =>
+const lockMember = async (client: pg.PoolClient, id: MemberId): Promise<boolean> =>
   (await client.query("select 1 from members where id = $1 for update", [id])).rowCount === 1;
 
 /** Locks the group if `memberId` is in it. A group they aren't in looks the same as one that doesn't exist. */
-async function lockGroup(client: pg.PoolClient, groupId: string, memberId: string): Promise<{ ownerId: string; inactiveMonths: number } | null> {
-  const { rows } = await client.query<{ owner_id: string; inactive_months: number }>(
+async function lockGroup(client: pg.PoolClient, groupId: GroupId, memberId: MemberId): Promise<{ ownerId: MemberId; inactiveMonths: number } | null> {
+  const { rows } = await client.query<{ owner_id: MemberId; inactive_months: number }>(
     "select owner_id, inactive_months from groups where id = $1 for update",
     [groupId],
   );
@@ -84,18 +85,21 @@ async function lockGroup(client: pg.PoolClient, groupId: string, memberId: strin
   return { ownerId: group.owner_id, inactiveMonths: group.inactive_months };
 }
 
-const isIn = async (db: Queryable, groupId: string, memberId: string): Promise<boolean> =>
+const isIn = async (db: Queryable, groupId: GroupId, memberId: MemberId): Promise<boolean> =>
   (await db.query("select 1 from memberships where group_id = $1 and member_id = $2", [groupId, memberId])).rowCount === 1;
 
-const countMemberships = async (db: Queryable, column: "group_id" | "member_id", id: string): Promise<number> =>
-  (await db.query<{ n: number }>(`select count(*)::int as n from memberships where ${column} = $1`, [id])).rows[0]?.n ?? 0;
+const countMembers = async (db: Queryable, groupId: GroupId): Promise<number> =>
+  (await db.query<{ n: number }>("select count(*)::int as n from memberships where group_id = $1", [groupId])).rows[0]?.n ?? 0;
+
+const countGroups = async (db: Queryable, memberId: MemberId): Promise<number> =>
+  (await db.query<{ n: number }>("select count(*)::int as n from memberships where member_id = $1", [memberId])).rows[0]?.n ?? 0;
 
 /** Makes a group run by `memberId`, its only member so far. */
-export function createGroup(db: GroupsDb, memberId: string, name: string, now: Date): Promise<GroupResult> {
+export function createGroup(db: GroupsDb, memberId: MemberId, name: string, now: Date): Promise<GroupResult> {
   return inTransaction(db, async (client) => {
     if (!(await lockMember(client, memberId))) return refuse("member_gone");
-    if ((await countMemberships(client, "member_id", memberId)) >= groupLimit()) return refuse("group_limit");
-    const { rows } = await client.query<{ id: string }>("insert into groups (name, owner_id, created_at) values ($1, $2, $3) returning id", [
+    if ((await countGroups(client, memberId)) >= groupLimit()) return refuse("group_limit");
+    const { rows } = await client.query<{ id: GroupId }>("insert into groups (name, owner_id, created_at) values ($1, $2, $3) returning id", [
       name,
       memberId,
       now,
@@ -107,7 +111,7 @@ export function createGroup(db: GroupsDb, memberId: string, name: string, now: D
 }
 
 /** Joins the group a code opens. If they're already in it, answers with it. */
-export function joinGroup(db: GroupsDb, memberId: string, codeHash: Buffer, now: Date): Promise<GroupResult> {
+export function joinGroup(db: GroupsDb, memberId: MemberId, codeHash: Buffer, now: Date): Promise<GroupResult> {
   return inTransaction(db, async (client) => {
     if (!(await lockMember(client, memberId))) return refuse("member_gone");
     const groupId = await findInvite(client, codeHash, now);
@@ -116,8 +120,8 @@ export function joinGroup(db: GroupsDb, memberId: string, codeHash: Buffer, now:
     // Again with the lock: it may have been turned off, or the group deleted, while this waited.
     if ((await findInvite(client, codeHash, now)) !== groupId) return refuse("invite_invalid");
     if (await isIn(client, groupId, memberId)) return groupFor(client, memberId, groupId, now);
-    if ((await countMemberships(client, "member_id", memberId)) >= groupLimit()) return refuse("group_limit");
-    if ((await countMemberships(client, "group_id", groupId)) >= GROUP_SIZE) return refuse("group_full");
+    if ((await countGroups(client, memberId)) >= groupLimit()) return refuse("group_limit");
+    if ((await countMembers(client, groupId)) >= GROUP_SIZE) return refuse("group_full");
     await client.query("insert into memberships (group_id, member_id, joined_at) values ($1, $2, $3)", [groupId, memberId, now]);
     return groupFor(client, memberId, groupId, now);
   });
@@ -128,7 +132,7 @@ export interface GroupChanges {
   name?: string | undefined;
   inactiveMonths?: number | undefined;
   /** `null` for no choice. */
-  nextMemberId?: string | null | undefined;
+  nextMemberId?: MemberId | null | undefined;
   /** The app has told them they run it now. */
   tookOverSeen?: true | undefined;
   /** How many people they've been told a shorter time would take out. */
@@ -138,7 +142,7 @@ export interface GroupChanges {
 export type ChangeResult = GroupResult | { ok: false; code: "confirm_inactivity"; wouldLeave: number };
 
 /** All of `changes`, or none. */
-export function changeGroup(db: GroupsDb, memberId: string, groupId: string, changes: GroupChanges, now: Date): Promise<ChangeResult> {
+export function changeGroup(db: GroupsDb, memberId: MemberId, groupId: GroupId, changes: GroupChanges, now: Date): Promise<ChangeResult> {
   return inTransaction<ChangeResult>(db, async (client) => {
     const group = await lockGroup(client, groupId, memberId);
     if (group === null) return refuse("group_not_found");
@@ -164,7 +168,7 @@ export function changeGroup(db: GroupsDb, memberId: string, groupId: string, cha
 }
 
 /** How many of the group haven't opened Steady for `months`. */
-async function countInactive(db: Queryable, groupId: string, months: number, now: Date): Promise<number> {
+async function countInactive(db: Queryable, groupId: GroupId, months: number, now: Date): Promise<number> {
   const { rows } = await db.query<{ n: number }>(
     `select count(*)::int as n from memberships t join members m on m.id = t.member_id
      where t.group_id = $1 and m.last_seen_on <= $2::date - make_interval(months => $3)`,
@@ -178,8 +182,8 @@ export type InviteResult = { ok: true; code: string; expiresAt: Date } | { ok: f
 /** A new code for the group. The old one stops working. */
 export async function createInvite(
   db: GroupsDb,
-  memberId: string,
-  groupId: string,
+  memberId: MemberId,
+  groupId: GroupId,
   key: string,
   randomBytes: (size: number) => Uint8Array,
   now: Date,
@@ -201,7 +205,7 @@ export async function createInvite(
 
 export type DoneResult = { ok: true } | { ok: false; code: Refusal };
 
-export function turnOffInvite(db: GroupsDb, memberId: string, groupId: string): Promise<DoneResult> {
+export function turnOffInvite(db: GroupsDb, memberId: MemberId, groupId: GroupId): Promise<DoneResult> {
   return inTransaction(db, async (client) => {
     const refused = await checkOwner(client, groupId, memberId);
     if (refused !== null) return refused;
@@ -210,13 +214,13 @@ export function turnOffInvite(db: GroupsDb, memberId: string, groupId: string): 
   });
 }
 
-async function checkOwner(client: pg.PoolClient, groupId: string, memberId: string) {
+async function checkOwner(client: pg.PoolClient, groupId: GroupId, memberId: MemberId) {
   const group = await lockGroup(client, groupId, memberId);
   if (group === null) return refuse("group_not_found");
   return group.ownerId === memberId ? null : refuse("not_group_owner");
 }
 
-export function leaveGroup(db: GroupsDb, memberId: string, groupId: string): Promise<DoneResult> {
+export function leaveGroup(db: GroupsDb, memberId: MemberId, groupId: GroupId): Promise<DoneResult> {
   return inTransaction(db, async (client) => {
     if (!(await lockMember(client, memberId))) return refuse("member_gone");
     if ((await lockGroup(client, groupId, memberId)) === null) return refuse("group_not_found");
@@ -226,7 +230,10 @@ export function leaveGroup(db: GroupsDb, memberId: string, groupId: string): Pro
 }
 
 /** Whoever runs the group takes someone else out of it. The invite stops working, so they can't come straight back. */
-export function removeFromGroup(db: GroupsDb, ownerId: string, groupId: string, memberId: string): Promise<DoneResult> {
+export function removeFromGroup(
+  db: GroupsDb,
+  { ownerId, groupId, memberId }: { ownerId: MemberId; groupId: GroupId; memberId: MemberId },
+): Promise<DoneResult> {
   return inTransaction(db, async (client) => {
     const found = await lockMember(client, memberId);
     const refused = await checkOwner(client, groupId, ownerId);
@@ -247,7 +254,7 @@ export function removeFromGroup(db: GroupsDb, ownerId: string, groupId: string, 
  * who joins. A group with nobody left is deleted. Out of their last group,
  * their stones and waves are deleted.
  */
-export async function takeOut(client: pg.PoolClient, memberId: string, groupIds: readonly string[]): Promise<void> {
+export async function takeOut(client: pg.PoolClient, memberId: MemberId, groupIds: readonly GroupId[]): Promise<void> {
   await client.query("delete from memberships where member_id = $1 and group_id = any($2::uuid[])", [memberId, groupIds]);
   await client.query("delete from groups g where id = any($1::uuid[]) and not exists (select 1 from memberships where group_id = g.id)", [groupIds]);
   await client.query(
@@ -263,7 +270,7 @@ export async function takeOut(client: pg.PoolClient, memberId: string, groupIds:
      delete from invites where group_id in (select id from handed)`,
     [memberId, groupIds],
   );
-  if ((await countMemberships(client, "member_id", memberId)) > 0) return;
+  if ((await countGroups(client, memberId)) > 0) return;
   await client.query("delete from stones where member_id = $1", [memberId]);
   await client.query("delete from waves where from_member_id = $1 or to_member_id = $1", [memberId]);
 }

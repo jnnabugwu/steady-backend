@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { sha256, utf8 } from "../attest/bytes.js";
 import type { GroupsDeps } from "../deps.js";
 import type { ErrorCode } from "../http.js";
+import { MemberId } from "./ids.js";
 import { getSecretHash, isBanned, markSeen } from "./members.js";
 
 /** Request headers for every groups endpoint except creating a member. */
@@ -10,7 +11,6 @@ export const MEMBER_HEADERS = {
   secret: "x-steady-member-secret",
 } as const;
 
-const MEMBER_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 /** 32 random bytes, base64url without padding. */
 const MEMBER_SECRET = /^[A-Za-z0-9_-]{43}$/;
 
@@ -21,7 +21,7 @@ export const hashSecret = (secret: string): Uint8Array => sha256(utf8(secret));
 const NO_MEMBER = new Uint8Array(32);
 
 export type MemberAuthFailure = "missing_headers" | "bad_headers" | "credentials" | "banned";
-export type MemberAuthResult = { ok: true; memberId: string } | { ok: false; code: ErrorCode; reason: MemberAuthFailure; appealCode?: string };
+export type MemberAuthResult = { ok: true; memberId: MemberId } | { ok: false; code: ErrorCode; reason: MemberAuthFailure; appealCode?: string };
 
 /** Crockford's base 32: no I, L, O or U, so a code survives being read out. */
 const APPEAL_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -55,10 +55,11 @@ export async function authenticateMember(request: Request, deps: GroupsDeps): Pr
   const id = request.headers.get(MEMBER_HEADERS.id);
   const secret = request.headers.get(MEMBER_HEADERS.secret);
   if (id === null || secret === null) return failed("missing_headers");
-  if (!MEMBER_ID.test(id) || !MEMBER_SECRET.test(secret)) return failed("bad_headers");
+  const checked = MemberId.safeParse(id);
+  if (!checked.success || !MEMBER_SECRET.test(secret)) return failed("bad_headers");
 
   const db = deps.groupsDb();
-  const memberId = id.toLowerCase();
+  const memberId = checked.data;
   const stored = await getSecretHash(db, memberId);
   const given = hashSecret(secret);
   const matches = timingSafeEqual(given, stored ?? NO_MEMBER);

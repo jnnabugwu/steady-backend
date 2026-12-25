@@ -16,6 +16,7 @@ import {
   turnOffInvite,
   type Refusal,
 } from "../groups/groups.js";
+import { GroupId, MemberId } from "../groups/ids.js";
 import { hashAddress, hashInviteCode, readInviteCode } from "../groups/invites.js";
 import { groupLimit, INACTIVE_MONTHS } from "../groups/limits.js";
 import { createMember, deleteMember, renameMember } from "../groups/members.js";
@@ -104,7 +105,7 @@ export function handleCreateMember(request: Request, deps: GroupsDeps): Promise<
     if (!limit.ok) return reject("rate_limited", limit.scope, limit);
 
     const secret = toBase64Url(deps.randomBytes(32));
-    let memberId: string;
+    let memberId: MemberId;
     try {
       memberId = await createMember(deps.groupsDb(), parsed.name, hashSecret(secret), deps.now());
     } catch (error) {
@@ -152,21 +153,19 @@ export function handleDeleteMember(request: Request, deps: GroupsDeps): Promise<
 
 const noContent = () => new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
 
-/** Ids in a body: a UUID in any case, kept in lower case as Postgres gives them back. */
-const Id = z.string().regex(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i).toLowerCase();
-const GroupBody = z.strictObject({ groupId: Id });
+const GroupBody = z.strictObject({ groupId: GroupId });
 const ChangeBody = z
   .strictObject({
-    groupId: Id,
+    groupId: GroupId,
     name: z.string().optional(),
     inactiveMonths: z.literal(INACTIVE_MONTHS).optional(),
-    nextMemberId: Id.nullable().optional(),
+    nextMemberId: MemberId.nullable().optional(),
     tookOverSeen: z.literal(true).optional(),
     confirmedLeaving: z.int().min(0).optional(),
   });
-const InviteBody = z.strictObject({ groupId: Id, on: z.boolean() });
+const InviteBody = z.strictObject({ groupId: GroupId, on: z.boolean() });
 const JoinBody = z.strictObject({ code: z.string() });
-const RemoveBody = z.strictObject({ groupId: Id, memberId: Id });
+const RemoveBody = z.strictObject({ groupId: GroupId, memberId: MemberId });
 
 /**
  * Everything the endpoints for people already in groups share: who is asking,
@@ -178,7 +177,7 @@ function memberRequest<T>(
   request: Request,
   deps: GroupsDeps,
   schema: z.ZodType<T> | null,
-  handle: (memberId: string, body: T, reject: Reject) => Promise<Response>,
+  handle: (memberId: MemberId, body: T, reject: Reject) => Promise<Response>,
 ): Promise<Response> {
   return groupsRequest(route, deps, async (reject) => {
     const auth = await authenticateMember(request, deps);
@@ -301,7 +300,7 @@ export function handleLeaveGroup(request: Request, deps: GroupsDeps): Promise<Re
 /** `POST /api/groups/remove` with `{groupId, memberId}`: only for whoever runs it. `204`. */
 export function handleRemoveFromGroup(request: Request, deps: GroupsDeps): Promise<Response> {
   return memberRequest("groups.remove", request, deps, RemoveBody, async (ownerId, { groupId, memberId }, reject) => {
-    const result = await removeFromGroup(deps.groupsDb(), ownerId, groupId, memberId);
+    const result = await removeFromGroup(deps.groupsDb(), { ownerId, groupId, memberId });
     return result.ok ? noContent() : refuseChange(result.code, reject);
   });
 }

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { MEMBER_HEADERS, hashSecret } from "../src/groups/auth.js";
+import type { MemberId } from "../src/groups/ids.js";
 import { hashInviteCode, newInviteCode, readInviteCode } from "../src/groups/invites.js";
 import { createMember, deleteMember } from "../src/groups/members.js";
 import {
@@ -17,7 +18,7 @@ import { makeDeps, TEST_NOW, type TestDeps } from "./helpers/harness.js";
 import { createTestDatabase, skipWithoutPostgres, type TestDatabase } from "./helpers/postgres.js";
 
 interface Person {
-  id: string;
+  id: MemberId;
   secret: string;
 }
 type Handler = (request: Request, deps: Deps) => Promise<Response>;

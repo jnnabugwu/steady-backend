@@ -4,6 +4,7 @@ import { sha256, shortHash, toBase64, utf8 } from "../src/attest/bytes.js";
 import { HEADERS } from "../src/auth.js";
 import { appealCode, MEMBER_HEADERS } from "../src/groups/auth.js";
 import { inTransaction } from "../src/groups/db.js";
+import type { MemberId } from "../src/groups/ids.js";
 import { deleteMember } from "../src/groups/members.js";
 import { migrate } from "../src/groups/migrate.js";
 import { handleChallenge, handleRegister } from "../src/handlers/attest.js";
@@ -17,7 +18,7 @@ const MEMBERS = "https://proxy.test/api/groups/members";
 const ME = `${MEMBERS}/me`;
 
 interface Credentials {
-  memberId: string;
+  memberId: MemberId;
   secret: string;
 }
 
@@ -48,7 +49,7 @@ describe.skipIf(skipWithoutPostgres)("groups members (Postgres)", () => {
     return (await response.json()) as Credentials;
   };
 
-  const headersOf = ({ memberId, secret }: Credentials) => ({
+  const headersOf = ({ memberId, secret }: { memberId: string; secret: string }) => ({
     [MEMBER_HEADERS.id]: memberId,
     [MEMBER_HEADERS.secret]: secret,
   });
@@ -328,7 +329,7 @@ describe.skipIf(skipWithoutPostgres)("groups members (Postgres)", () => {
     test("everyone in the same groups deleting at once leaves nothing behind", async () => {
       const deps = depsWith({ GROUPS_CREATE_DAILY_LIMIT: "100" });
       for (let round = 0; round < 10; round++) {
-        const ids: string[] = [];
+        const ids: MemberId[] = [];
         for (const name of ["A", "B", "C", "D"]) ids.push((await join(deps, name)).memberId);
         await makeGroup(...ids);
         await makeGroup(...ids.toReversed());
