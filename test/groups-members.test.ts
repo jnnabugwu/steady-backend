@@ -49,7 +49,7 @@ describe.skipIf(skipWithoutPostgres)("groups members (Postgres)", () => {
     return (await response.json()) as Credentials;
   };
 
-  const headersOf = ({ memberId, secret }: Credentials) => ({
+  const headersOf = ({ memberId, secret }: { memberId: string; secret: string }) => ({
     [MEMBER_HEADERS.id]: memberId,
     [MEMBER_HEADERS.secret]: secret,
   });
@@ -329,7 +329,7 @@ describe.skipIf(skipWithoutPostgres)("groups members (Postgres)", () => {
     test("everyone in the same groups deleting at once leaves nothing behind", async () => {
       const deps = depsWith({ GROUPS_CREATE_DAILY_LIMIT: "100" });
       for (let round = 0; round < 10; round++) {
-        const ids: string[] = [];
+        const ids: MemberId[] = [];
         for (const name of ["A", "B", "C", "D"]) ids.push((await join(deps, name)).memberId);
         await makeGroup(...ids);
         await makeGroup(...ids.toReversed());
