@@ -55,7 +55,7 @@ describe.skipIf(skipWithoutPostgres)("groups and membership (Postgres)", () => {
   });
   afterAll(() => pg?.drop());
   beforeEach(async () => {
-    await pg.db.query("truncate members, groups, memberships, invites, stones, waves, reports, bans, left_groups");
+    await pg.db.query("truncate members, groups, memberships, invites, stones, waves, reports, bans, left_groups, push_devices");
     deps = makeDeps({ groupsDb: pg.db });
   });
 
@@ -417,7 +417,7 @@ describe.skipIf(skipWithoutPostgres)("groups and membership (Postgres)", () => {
           "select 1 from groups g where not exists (select 1 from memberships m where m.group_id = g.id and m.member_id = g.owner_id)",
         );
         expect(rows).toEqual([]);
-        await pg.db.query("truncate members, groups, memberships, invites, stones, waves, reports, bans, left_groups");
+        await pg.db.query("truncate members, groups, memberships, invites, stones, waves, reports, bans, left_groups, push_devices");
       }
     });
   });

@@ -19,6 +19,7 @@
     { "source": "/api/groups/waves", "destination": "/api/groups" },
     { "source": "/api/groups/report", "destination": "/api/groups" },
     { "source": "/api/groups/left-seen", "destination": "/api/groups" },
+    { "source": "/api/groups/push", "destination": "/api/groups" },
     { "source": "/api/groups/clean-up", "destination": "/api/groups" }
   ],
   "crons": [{ "path": "/api/groups/clean-up", "schedule": "0 9 * * *" }]

@@ -78,6 +78,8 @@ export interface Config {
   groupsInviteKey: string | undefined;
   /** `CRON_SECRET`, which Vercel sends with the daily clean-up's request. */
   cronSecret: string | undefined;
+  /** The key for wave notifications: set only when both `APNS_KEY` and `APNS_KEY_ID` are. The team id is `appId`'s. */
+  apnsKey: { key: string; keyId: string; teamId: string } | undefined;
 }
 
 /** The coach's subscription products (steady: `SteadySubscriptionIds`). */
@@ -146,6 +148,13 @@ function inAppPurchaseKey(env: Env): Config["inAppPurchaseKey"] {
   return { privateKey, keyId, issuerId };
 }
 
+/** Whether `APNS_KEY` is usable is checked on the first notification, so a bad one breaks nothing else. */
+function apnsKey(env: Env, appId: string): Config["apnsKey"] {
+  const key = nonEmpty(env.APNS_KEY);
+  const keyId = nonEmpty(env.APNS_KEY_ID);
+  return key === undefined || keyId === undefined ? undefined : { key, keyId, teamId: appId.slice(0, appId.indexOf(".")) };
+}
+
 export function readConfig(env: Env): Config {
   const attestEnv = nonEmpty(env.APP_ATTEST_ENV) ?? "production";
   if (attestEnv !== "production" && attestEnv !== "development") {
@@ -195,5 +204,6 @@ export function readConfig(env: Env): Config {
     groupsJoinAddressDailyLimit: positiveInt(env, "GROUPS_JOIN_ADDRESS_DAILY_LIMIT", DEFAULT_GROUPS_JOIN_ADDRESS_DAILY_LIMIT),
     groupsInviteKey: nonEmpty(env.GROUPS_INVITE_KEY),
     cronSecret: nonEmpty(env.CRON_SECRET),
+    apnsKey: apnsKey(env, appId),
   };
 }

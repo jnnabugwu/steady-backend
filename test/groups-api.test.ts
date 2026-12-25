@@ -52,6 +52,7 @@ describe("api/groups", () => {
     ["POST", "/api/groups/waves", "groups.wave"],
     ["POST", "/api/groups/report", "groups.report"],
     ["POST", "/api/groups/left-seen", "groups.left_seen"],
+    ["POST", "/api/groups/push", "groups.push"],
     ["GET", "/api/groups/clean-up", "groups.clean_up"],
     ["PUT", "/api/groups", 405],
     ["POST", "/api/groups/stones", 405],

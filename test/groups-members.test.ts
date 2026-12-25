@@ -31,7 +31,7 @@ describe.skipIf(skipWithoutPostgres)("groups members (Postgres)", () => {
   });
   afterAll(() => pg?.drop());
   beforeEach(async () => {
-    await pg.db.query("truncate members, groups, memberships, invites, stones, waves, reports, bans, left_groups");
+    await pg.db.query("truncate members, groups, memberships, invites, stones, waves, reports, bans, left_groups, push_devices");
   });
 
   const depsWith = (env: Record<string, string> = {}): TestDeps =>
@@ -458,7 +458,7 @@ describe.skipIf(skipWithoutPostgres)("groups members (Postgres)", () => {
          from information_schema.columns where table_schema = 'public' group by table_name`,
       );
       expect(Object.fromEntries(rows.map(({ name, columns }) => [name, columns]))).toEqual({
-        members: "id name secret_hash name_reset created_on last_seen_on",
+        members: "id name secret_hash name_reset created_on last_seen_on wave_pushed_on",
         groups: "id name owner_id name_reset created_at inactive_months next_owner_id handed_over",
         memberships: "group_id member_id joined_at joined_on",
         invites: "group_id code_hash created_at expires_at",
@@ -466,6 +466,7 @@ describe.skipIf(skipWithoutPostgres)("groups members (Postgres)", () => {
         waves: "from_member_id to_member_id day",
         reports: "id reporter_id member_id group_id reason reported_name created_at handled_on",
         bans: "secret_hash banned_on reason",
+        push_devices: "token member_id environment time_zone registered_at",
         left_groups: "member_id group_id group_name inactive_months left_on",
         schema_migrations: "name applied_at",
       });
@@ -477,7 +478,7 @@ describe.skipIf(skipWithoutPostgres)("groups members (Postgres)", () => {
       const fresh = await createTestDatabase({ migrated: false });
       try {
         const runs = await Promise.all([migrate(fresh.db), migrate(fresh.db)]);
-        expect(runs.flat()).toEqual(["001_groups.sql", "002_group_settings.sql", "003_left_groups.sql", "004_joined_on.sql"]);
+        expect(runs.flat()).toEqual(["001_groups.sql", "002_group_settings.sql", "003_left_groups.sql", "004_joined_on.sql", "005_push_devices.sql"]);
         expect(await migrate(fresh.db)).toEqual([]);
       } finally {
         await fresh.drop();
