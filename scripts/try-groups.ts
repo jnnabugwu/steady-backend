@@ -114,6 +114,8 @@ try {
     (await step<Week>("Ana reads the group's week", 200, "POST", "/week", ana, { groupId, start })).members.find((m) => m.name === "Sam")?.days;
   await step("Sam sends his week", 204, "PUT", "/stones", sam, { start, days: { [today]: "logged" } });
   check("Ana sees Sam's stone", (await samsDays())?.[today] === "logged");
+  await step("Sam sends the whole week, as he's agreed to", 204, "PUT", "/stones", sam, { start, days: { [start]: "partial", [today]: "logged" }, wholeWeek: true });
+  check("Ana sees it from Friday, though he joined today", Object.keys((await samsDays()) ?? {})[0] === start);
   await step("Sam sends it with a skipped day: refused", 400, "PUT", "/stones", sam, { start, days: { [today]: "skipped" } });
   await step("Sam clears it", 204, "PUT", "/stones", sam, { start, days: {} });
   check("the stone is gone", Object.keys((await samsDays()) ?? { none: "" }).length === 0);

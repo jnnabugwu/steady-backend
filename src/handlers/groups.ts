@@ -329,26 +329,32 @@ export function handleRemoveFromGroup(request: Request, deps: GroupsDeps): Promi
   });
 }
 
-const StonesBody = z.strictObject({ start: Day, days: z.record(Day, z.enum(STONE_STATES)) });
+const StonesBody = z.strictObject({
+  start: Day,
+  days: z.record(Day, z.enum(STONE_STATES)),
+  /** From apps whose consent screen says friends see the whole week, never the ones before. */
+  wholeWeek: z.literal(true).optional(),
+});
 const WeekBody = z.strictObject({ groupId: GroupId, start: Day });
 const WaveBody = z.strictObject({ memberId: MemberId, day: Day });
 const reason = z.enum(REPORT_REASONS);
 const ReportBody = z.union([z.strictObject({ memberId: MemberId, reason }), z.strictObject({ groupId: GroupId, reason })]);
 
 /**
- * `PUT /api/groups/stones` with `{start, days}`: your Friday to Thursday week,
- * in place of what was stored. `204`. A day that isn't in `days` has no stone.
+ * `PUT /api/groups/stones` with `{start, days, wholeWeek}`: your Friday to
+ * Thursday week, in place of what was stored. `204`. A day that isn't in `days`
+ * has no stone.
  */
 export function handleSendStones(request: Request, deps: GroupsDeps): Promise<Response> {
-  return memberRequest("groups.stones", request, deps, StonesBody, async (memberId, { start, days }, reject) => {
+  return memberRequest("groups.stones", request, deps, StonesBody, async (memberId, { start, days, wholeWeek }, reject) => {
     const failure = checkWeekDays(start, Object.keys(days), deps.now());
     if (failure !== null) return reject("bad_request", failure);
-    const result = await replaceWeek(deps.groupsDb(), memberId, start, days);
+    const result = await replaceWeek(deps.groupsDb(), memberId, { start, days, wholeWeek });
     return result.ok ? noContent() : refuseChange(result.code, reject);
   });
 }
 
-/** `POST /api/groups/week` with `{groupId, start}`: everyone's stones that week, each from the day they joined. */
+/** `POST /api/groups/week` with `{groupId, start}`: everyone's stones that week, each from when they joined (`readWeek`). */
 export function handleReadWeek(request: Request, deps: GroupsDeps): Promise<Response> {
   return memberRequest("groups.week", request, deps, WeekBody, async (memberId, { groupId, start }, reject) => {
     const failure = checkWeek(start, deps.now());
