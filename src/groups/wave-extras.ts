@@ -45,6 +45,12 @@ const STICKERS = [
   "sticker.swim-day",
   // Once, for the first week with a stone every day.
   "sticker.full-cairn",
+  // The cozy pack (steady#475): unlocked after the ten above, the same way.
+  "sticker.cozy",
+  "sticker.snow-day",
+  "sticker.blanket-day",
+  "sticker.tea-time",
+  "sticker.campfire",
 ] as const;
 
 export type WaveExtra = keyof typeof LINES | (typeof STICKERS)[number];
