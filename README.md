@@ -588,7 +588,7 @@ All with the member headers, and with ids in the body.
 
 | Request | Body | Success |
 |---|---|---|
-| `PUT /api/groups/stones` | `{"start": "2026-10-30", "days": {"2026-10-30": "logged", "2026-11-02": "partial"}}` | `204` |
+| `PUT /api/groups/stones` | `{"start": "2026-10-30", "days": {"2026-10-30": "logged", "2026-11-02": "partial"}, "wholeWeek": true}` | `204` |
 | `POST /api/groups/week` | `{"groupId", "start": "2026-10-30"}` | `200 {"start", "members": [{"memberId", "name", "days": {"2026-11-02": "partial"}}]}` |
 | `POST /api/groups/waves` | `{"memberId", "day": "2026-11-02"}` | `204` |
 | `GET /api/groups/waves?day=2026-11-02` | none | `200 {"waves": [{"memberId", "name", "groupIds": ["<uuid>"]}]}` |
@@ -605,12 +605,20 @@ left out loses its stone, and sending the same week again changes nothing. A day
 future, and a week that began more than 8 weeks ago are all `bad_request`, and nothing changes. The log's
 `reason` says which. Someone in no group gets `group_not_found`: reload the groups.
 
+`wholeWeek` is optional, and only ever `true`. An app sends it once the person has agreed to a consent
+screen saying friends see the whole week they join in. The server remembers it for that member, and a
+later request without it doesn't undo it.
+
 **Reading a group's week.** Longest-standing first. A day with no stone isn't there, whether it was
-skipped or never answered. Each person's stones start on the day they joined that group, for everyone
-reading. That's the `today` the app sent when they started or joined it: the date where they are. It has to
+skipped or never answered. For everyone reading, each person's stones start on the Friday of
+the week they joined that group if they've sent `wholeWeek`, and on the day they joined if they haven't:
+Steady 1.4.0 told people "from the day you join". Nothing from before that Friday ever shows, even if another of
+their groups can see it.
+
+The day they joined is the `today` the app sent when they started or joined it: the date where they are. It has to
 be today somewhere, or it's `bad_request`. Without it the server uses the latest date it can have been, in
 the time zone furthest ahead, which can hide the day they joined: in New York, someone who joins after 5 or
-6 AM shows from the next day. Either way, a day from before they joined never shows.
+6 AM shows from the next day.
 
 **Waves.** One a day from one person to another, however many groups they share. `day` is the sender's own
 today, and has to be today somewhere. A second one is `204` too, and does nothing. Waving at yourself or

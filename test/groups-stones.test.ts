@@ -188,6 +188,7 @@ describe.skipIf(skipWithoutPostgres)("stones, waves, reports and the clean-up (P
         ["schema", { start: FRIDAY, days: { [TODAY]: { state: "logged", calories: 1 } } }],
         ["schema", { start: FRIDAY, days: { steps: "logged" } }],
         ["schema", { start: FRIDAY, days: {}, promise: "x" }],
+        ["schema", { start: FRIDAY, days: {}, wholeWeek: false }],
         ["schema", { start: "2026-02-30", days: {} }],
         ["schema", { start: FRIDAY }],
         ["not_a_friday", { start: TODAY, days: {} }],
@@ -316,6 +317,51 @@ describe.skipIf(skipWithoutPostgres)("stones, waves, reports and the clean-up (P
       await jsonOf(await call(handleJoinGroup, sam, { code, today: TODAY }));
       const members = await read(maya, group.groupId);
       for (const who of [maya, sam]) expect(Object.keys(daysOf(members, who)!)).toEqual(all.filter((day) => day >= today));
+    });
+
+    test.each([
+      // The day they join. All in the week of October 23 to 29.
+      ["a Friday", "2026-10-23"],
+      ["a Tuesday", "2026-10-27"],
+      ["a Thursday", "2026-10-29"],
+    ])("once they've agreed to the whole week, it shows from its Friday, never the week before: joining on %s", async (_day, today) => {
+      const [maya, sam, ana] = await three();
+      const old = await oldGroup(sam, ana);
+      const crew = await oldGroup(maya, ana);
+      const { code } = await jsonOf<{ code: string }>(await call(handleInvite, maya, { groupId: crew, on: true }));
+      at(`${today}T12:00:00Z`);
+      await jsonOf(await call(handleJoinGroup, sam, { code, today }));
+      deps.clock.now = TEST_NOW;
+      const before = { "2026-10-16": "logged", "2026-10-22": "partial" };
+      const joining = { "2026-10-23": "logged", "2026-10-26": "partial", "2026-10-29": "logged" };
+      expect((await send(sam, before, "2026-10-16")).status).toBe(204);
+      expect((await send(sam, joining, "2026-10-23")).status).toBe(204);
+      // Ana is in both groups.
+      const shown = async (week: string, groupId = crew) => daysOf(await read(ana, groupId, week), sam);
+
+      // Not agreed: only from the day they joined.
+      expect(await shown("2026-10-23")).toEqual(Object.fromEntries(Object.entries(joining).filter(([day]) => day >= today)));
+
+      expect((await call(handleSendStones, sam, { start: FRIDAY, days: { [TODAY]: "logged" }, wholeWeek: true })).status).toBe(204);
+      // Another iPhone of theirs, still on the old app, sends without it.
+      expect((await send(sam, { [TODAY]: "partial" })).status).toBe(204);
+      expect(await shown("2026-10-23")).toEqual(joining);
+      expect(await shown("2026-10-16")).toEqual({});
+      expect(await shown(FRIDAY)).toEqual({ [TODAY]: "partial" });
+      expect(await shown("2026-10-16", old)).toEqual(before);
+    });
+
+    test("one person agreeing changes nothing about anyone else's stones", async () => {
+      const [maya, sam] = await two();
+      const { group } = await jsonOf<{ group: GroupView }>(await call(handleCreateGroup, maya, { name: "Crew", today: TODAY }));
+      const { code } = await jsonOf<{ code: string }>(await call(handleInvite, maya, { groupId: group.groupId, on: true }));
+      await jsonOf(await call(handleJoinGroup, sam, { code, today: TODAY }));
+      const days = { [FRIDAY]: "logged", [TODAY]: "logged" };
+      await call(handleSendStones, maya, { start: FRIDAY, days, wholeWeek: true });
+      await send(sam, days);
+      const members = await read(sam, group.groupId);
+      expect(daysOf(members, maya)).toEqual(days);
+      expect(daysOf(members, sam)).toEqual({ [TODAY]: "logged" });
     });
 
     test("a date it isn't anywhere is refused, and nobody joins", async () => {
