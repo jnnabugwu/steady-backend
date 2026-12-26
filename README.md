@@ -508,7 +508,7 @@ in the JSON body, never in the URL**, because Vercel's request logs keep URLs.
 
 | Request | Body | Who | Success |
 |---|---|---|---|
-| `GET /api/groups` | none | anyone | `200 {"groupLimit": 3, "groups": [<group>]}` |
+| `GET /api/groups` | none | anyone | `200 {"groupLimit": 3, "groups": [<group>], "memberSince": "2026-12-24"}` |
 | `POST /api/groups` | `{"name": "Crew", "today": "2026-12-24"}` | anyone | `201 {"group": <group>}` |
 | `PATCH /api/groups` | `{"groupId", ...changes}` | runs it | `200 {"group": <group>}` |
 | `POST /api/groups/invite` | `{"groupId", "on": true}` | runs it | `201 {"code": "K7QM4XRD", "expiresAt": "<ISO 8601>"}` |
@@ -534,6 +534,10 @@ Members are longest-standing first. `running` is there only for whoever runs the
 `inviteExpiresAt` is `null` with no working invite, `nextMemberId` is who takes over, and `tookOver` means
 they haven't been told "You run this group now." yet. `nameReset` means the group's name was changed to "Group"
 after a report: say "This group's name was changed after a report. Choose another one." Renaming ends it.
+
+`memberSince` is the day this person first used Groups. It stays the same when they leave a group, and starts again
+after they delete their data. The app counts the stones that unlock stickers from it. It's a UTC day, so for
+someone west of there it can be the day after the one on their calendar.
 
 `GET /api/groups` also has `"nameReset": true` when this person's own name was changed to "Friend" after a report, and
 only then: say "Your name was changed after a report. Choose another one." `PATCH /api/groups/members/me` ends it.
@@ -590,8 +594,8 @@ All with the member headers, and with ids in the body.
 |---|---|---|
 | `PUT /api/groups/stones` | `{"start": "2026-10-30", "days": {"2026-10-30": "logged", "2026-11-02": "partial"}, "wholeWeek": true}` | `204` |
 | `POST /api/groups/week` | `{"groupId", "start": "2026-10-30"}` | `200 {"start", "members": [{"memberId", "name", "days": {"2026-11-02": "partial"}}]}` |
-| `POST /api/groups/waves` | `{"memberId", "day": "2026-11-02"}` | `204` |
-| `GET /api/groups/waves?day=2026-11-02` | none | `200 {"waves": [{"memberId", "name", "groupIds": ["<uuid>"]}]}` |
+| `POST /api/groups/waves` | `{"memberId", "day": "2026-11-02", "with": "line.thank-you"}` | `204` |
+| `GET /api/groups/waves?day=2026-11-02` | none | `200 {"waves": [{"memberId", "name", "groupIds": ["<uuid>"], "with": "line.thank-you"}]}` |
 | `POST /api/groups/report` | `{"memberId", "reason"}` or `{"groupId", "reason"}` | `204` |
 | `POST /api/groups/left-seen` | `{"groupId"}` | `204` |
 | `POST /api/groups/push` | `{"on": true, "token", "environment": "production", "timeZone": "America/Chicago"}` or `{"on": false, "token"}` | `204` |
@@ -626,6 +630,12 @@ at anyone not in a group with you is `member_not_in_group`. Reading gives the wa
 people still in a group with you; `groupIds` are the groups you share. For friends in other time
 zones, whose today can be your yesterday, ask for the day before as well.
 
+`with` is optional both ways: the id of one line or sticker from `src/groups/wave-extras.ts`, never text. An id that
+isn't there is `bad_request`, and so is any `with` on a server from before #46, so **deploy an id before the app that
+sends it**. Only the person waved at gets it back, and a plain wave has no `with`. An app that doesn't know an id shows
+a plain wave. A second wave that day doesn't change what the first one carried. The server doesn't check that a
+sticker was unlocked: it isn't told, and nothing is lost if someone gets around it. It's never logged.
+
 **Reports.** `reason` is `offensive_name`, `impersonation`, `bothering_me` or `other`, with no free text. Only
 about someone in a group with you (else `member_not_in_group`) or a group you're in (else `group_not_found`). It
 stores the name as it was. The same report again, while the first is waiting, is `204` and stores nothing.
@@ -638,7 +648,8 @@ is in [the list](#handling-reports) until it's handled.
 
 ### Wave notifications
 
-A new wave sends the other person's devices "Maya waved at you" / "Tap to see your group's week."
+A new wave sends the other person's devices "Maya waved at you" / "Tap to see your group's week." With a line, the
+second part is its words, like “Rooting for you”; with a sticker, "Sent you a sticker".
 
 **In the app.** Send `{"on": true, ...}` once they're in a group and iOS gives a token, and again when the token or
 the time zone changes. `token` is Apple's, as hex; `environment` is `sandbox` for a build run from Xcode, else `production`;

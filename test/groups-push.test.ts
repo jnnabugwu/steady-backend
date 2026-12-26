@@ -122,6 +122,20 @@ describe.skipIf(skipWithoutPostgres)("wave notifications (Postgres)", () => {
     expect(sent).toHaveLength(1);
   });
 
+  test.each([
+    ["line.rooting-for-you", "“Rooting for you”"],
+    ["line.glad-youre-here", "“Glad you’re here”"],
+    ["sticker.full-cairn", "Sent you a sticker"],
+  ])("a wave with %s says %s, and which one isn't in the payload", async (id, body) => {
+    const [maya, sam] = (await persons("Maya", "Sam")) as [Person, Person];
+    await groupOf(maya, sam);
+    await turnOn(sam, tokenOf(1));
+    expect((await call(handleWave, maya, { memberId: sam.id, day: "2026-11-02", with: id })).status).toBe(204);
+    const { aps } = sent[0]!.payload as { aps: { alert: unknown } };
+    expect(aps.alert).toEqual({ title: "Maya waved at you", body });
+    expect(JSON.stringify(sent)).not.toContain(id);
+  });
+
   test("at most one a day, whoever waves and whichever group, until it's tomorrow where they are", async () => {
     const [maya, sam, ana] = (await persons("Maya", "Sam", "Ana")) as [Person, Person, Person];
     await groupOf(maya, sam);

@@ -3,6 +3,7 @@ import type { Push, PushEnvironment, Pusher, PushResult } from "./apns.js";
 import { inTransaction, type GroupsDb, type Queryable } from "./db.js";
 import { countGroups, lockMember, type DoneResult } from "./groups.js";
 import type { GroupId, MemberId } from "./ids.js";
+import { waveBody, type WaveExtra } from "./wave-extras.js";
 
 /** "Maya waved at you": who gets it, when, and what it says (steady-backend#28). */
 
@@ -89,7 +90,7 @@ async function targets(db: Queryable, from: MemberId, to: MemberId): Promise<Tar
   return rows;
 }
 
-function toPush({ token, environment, time_zone, from_name, group_id }: Target, now: Date): Push {
+function toPush({ token, environment, time_zone, from_name, group_id }: Target, sentWith: WaveExtra | null, now: Date): Push {
   const { hour } = localTime(now, time_zone);
   const quiet = hour >= QUIET_FROM || hour < QUIET_UNTIL;
   return {
@@ -99,7 +100,7 @@ function toPush({ token, environment, time_zone, from_name, group_id }: Target, 
     expiresAt: new Date(now.getTime() + EXPIRES_MS),
     payload: {
       aps: {
-        alert: { title: `${from_name} waved at you`, body: "Tap to see your group's week." },
+        alert: { title: `${from_name} waved at you`, body: waveBody(sentWith) },
         category: "steady.wave",
         ...(quiet ? { "interruption-level": "passive" } : { sound: "default" }),
       },
@@ -116,7 +117,7 @@ function toPush({ token, environment, time_zone, from_name, group_id }: Target, 
 export async function pushWave(
   db: GroupsDb,
   pusher: () => Pusher | null,
-  { from, to }: { from: MemberId; to: MemberId },
+  { from, to, sentWith }: { from: MemberId; to: MemberId; sentWith: WaveExtra | null },
   now: Date,
 ): Promise<string | null> {
   try {
@@ -133,7 +134,7 @@ export async function pushWave(
     );
     if (taken.rowCount !== 1) return null;
 
-    const results = await Promise.all(devices.map((device) => apple.send(toPush(device, now), now)));
+    const results = await Promise.all(devices.map((device) => apple.send(toPush(device, sentWith, now), now)));
     for (const [i, result] of results.entries()) {
       // Not if the app has sent it again meanwhile.
       if (result.kind === "gone") await db.query("delete from push_devices where token = $1 and registered_at = $2", [devices[i]!.token, devices[i]!.registered_at]);

@@ -119,11 +119,12 @@ try {
   await step("Sam sends it with a skipped day: refused", 400, "PUT", "/stones", sam, { start, days: { [today]: "skipped" } });
   await step("Sam clears it", 204, "PUT", "/stones", sam, { start, days: {} });
   check("the stone is gone", Object.keys((await samsDays()) ?? { none: "" }).length === 0);
-  await step("Ana waves at Sam", 204, "POST", "/waves", ana, { memberId: sam.memberId, day: today });
+  await step("Ana waves at Sam with a line", 204, "POST", "/waves", ana, { memberId: sam.memberId, day: today, with: "line.thank-you" });
   await step("and again the same day", 204, "POST", "/waves", ana, { memberId: sam.memberId, day: today });
+  await step("and with her own words: refused", 400, "POST", "/waves", ana, { memberId: sam.memberId, day: today, with: "Hello" });
   await step("Ana waves at Maya, who left: refused", 404, "POST", "/waves", ana, { memberId: maya.memberId, day: today });
-  const { waves } = await step<{ waves: { name: string }[] }>("Sam looks at today's waves", 200, "GET", `/waves?day=${today}`, sam);
-  check("one, from Ana", waves.length === 1 && waves[0]?.name === "Ana");
+  const { waves } = await step<{ waves: { name: string; with?: string }[] }>("Sam looks at today's waves", 200, "GET", `/waves?day=${today}`, sam);
+  check("one, from Ana, with her line", waves.length === 1 && waves[0]?.name === "Ana" && waves[0].with === "line.thank-you");
   await step("Sam reports the group's name", 204, "POST", "/report", sam, { groupId, reason: "offensive_name" });
   await step("Sam tries to run the clean-up: refused", 401, "GET", "/clean-up", sam);
   await database.db.query("update members set last_seen_on = last_seen_on - 80 where id = $1", [sam.memberId]);

@@ -121,8 +121,8 @@ describe.skipIf(skipWithoutPostgres)("groups and membership (Postgres)", () => {
         members: [{ memberId: maya.id, name: "Maya", runsGroup: true }],
         running: { inviteExpiresAt: null, nextMemberId: null, tookOver: false, nameReset: false },
       });
-      expect(await (await call(handleListGroups, maya)).json()).toEqual({ groupLimit: 3, groups: [group] });
-      expect(await (await call(handleListGroups, sam)).json()).toEqual({ groupLimit: 3, groups: [] });
+      expect(await (await call(handleListGroups, maya)).json()).toEqual({ groupLimit: 3, groups: [group], memberSince: "2026-11-02" });
+      expect(await (await call(handleListGroups, sam)).json()).toEqual({ groupLimit: 3, groups: [], memberSince: "2026-11-02" });
     });
 
     test("only whoever runs it sees the invite's expiry and who takes over; never the code", async () => {

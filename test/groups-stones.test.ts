@@ -8,6 +8,7 @@ import type { MemberId } from "../src/groups/ids.js";
 import { createMember } from "../src/groups/members.js";
 import type { ReportNotice, ReportNotifier } from "../src/groups/reports.js";
 import type { MemberWeek } from "../src/groups/stones.js";
+import { WAVE_EXTRAS } from "../src/groups/wave-extras.js";
 import {
   handleCleanUp,
   handleCreateGroup,
@@ -126,7 +127,8 @@ describe.skipIf(skipWithoutPostgres)("stones, waves, reports and the clean-up (P
   const read = async (who: Person, groupId: string, week = FRIDAY) =>
     (await jsonOf<{ start: string; members: MemberWeek[] }>(await call(handleReadWeek, who, { groupId, start: week }))).members;
   const daysOf = (members: MemberWeek[], who: Person) => members.find((m) => m.memberId === who.id)?.days;
-  const wave = (from: Person, to: { id: string }, day = TODAY) => call(handleWave, from, { memberId: to.id, day });
+  const wave = (from: Person, to: { id: string }, day = TODAY, extra: Record<string, unknown> = {}) =>
+    call(handleWave, from, { memberId: to.id, day, ...extra });
   const waves = async (who: Person, day = TODAY) =>
     (await jsonOf<{ waves: unknown[] }>(await call(handleListWaves, who, undefined, deps, `/waves?day=${day}`))).waves;
   const list = async (who: Person) => jsonOf<{ groups: GroupView[]; leftGroups?: unknown[] }>(await call(handleListGroups, who));
@@ -397,6 +399,42 @@ describe.skipIf(skipWithoutPostgres)("stones, waves, reports and the clean-up (P
       for (const query of ["", "?day=today", "?day=2026-11-04"]) {
         expect((await call(handleListWaves, sam, undefined, deps, `/waves${query}`)).status).toBe(400);
       }
+    });
+
+    test("a line or sticker reaches only the person waved at; a second wave that day doesn't change it", async () => {
+      const [maya, sam, ana] = await three();
+      const groupId = await oldGroup(maya, sam, ana);
+      expect((await wave(maya, sam, TODAY, { with: "sticker.high-five" })).status).toBe(204);
+      expect((await wave(maya, sam, TODAY, { with: "line.thank-you" })).status).toBe(204);
+      expect((await wave(maya, sam)).status).toBe(204);
+      expect((await wave(ana, sam)).status).toBe(204);
+      // A plain wave looks as it did before there were lines.
+      expect(await waves(sam)).toEqual([
+        { memberId: ana.id, name: "Ana", groupIds: [groupId] },
+        { memberId: maya.id, name: "Maya", groupIds: [groupId], with: "sticker.high-five" },
+      ]);
+      // Not for the one who sent it, or for anyone else in the group, wherever they look.
+      for (const who of [maya, ana]) {
+        const seenBy = [await waves(who), await list(who), await read(who, groupId)];
+        expect(JSON.stringify(seenBy)).not.toContain("sticker.");
+      }
+      // Tomorrow's can carry something else.
+      await wave(maya, sam, "2026-11-03", { with: "line.thank-you" });
+      expect(await waves(sam, "2026-11-03")).toMatchObject([{ with: "line.thank-you" }]);
+    });
+
+    test("every id on the list can be stored; anything else is refused, and no wave is kept", async () => {
+      const [maya, sam] = await two();
+      await oldGroup(maya, sam);
+      for (const id of WAVE_EXTRAS) {
+        expect((await wave(maya, sam, TODAY, { with: id })).status, id).toBe(204);
+        expect(await waves(sam), id).toMatchObject([{ with: id }]);
+        await pg.db.query("delete from waves");
+      }
+      for (const extra of ["Hi Sam", "line.nope", "sticker.HIGH-FIVE", "toString", "", null, 1, ["line.thank-you"]]) {
+        expect(await errorOf(await wave(maya, sam, TODAY, { with: extra }))).toEqual({ status: 400, code: "bad_request" });
+      }
+      expect(await count("waves")).toBe(0);
     });
 
     test("only between people in the same group, the same answer for anyone else, and gone with the group", async () => {
@@ -758,7 +796,8 @@ describe.skipIf(skipWithoutPostgres)("stones, waves, reports and the clean-up (P
     const groupId = await oldGroup(maya, sam);
     await send(maya, { [TODAY]: "logged" });
     await read(sam, groupId);
-    await wave(maya, sam);
+    await wave(maya, sam, TODAY, { with: "line.rooting-for-you" });
+    await wave(sam, maya, TODAY, { with: "Hello Maya" });
     await waves(sam);
     await call(handleReport, maya, { memberId: sam.id, reason: "offensive_name" });
     const reportId = (await pg.db.query<{ id: string }>("select id from reports")).rows[0]!.id;
@@ -766,7 +805,7 @@ describe.skipIf(skipWithoutPostgres)("stones, waves, reports and the clean-up (P
     await handleCleanUp(new Request("https://proxy.test/", { headers: { authorization: "Bearer cron-secret-for-tests" } }), deps);
     await call(handleLeftSeen, sam, { groupId });
     const lines = JSON.stringify(deps.logs);
-    for (const secret of [maya.id, sam.id, maya.secret, sam.secret, groupId, reportId, "Maya", "Sam", "Crew", "offensive_name", "cron-secret", TODAY]) {
+    for (const secret of [maya.id, sam.id, maya.secret, sam.secret, groupId, reportId, "Maya", "Sam", "Crew", "offensive_name", "cron-secret", TODAY, "rooting", "Rooting", "Hello"]) {
       expect(lines).not.toContain(secret);
     }
     for (const entry of deps.logs) expect(["alert", "code", "latencyMs", "reason", "route", "status"]).toEqual(expect.arrayContaining(Object.keys(entry)));
