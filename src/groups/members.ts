@@ -79,6 +79,15 @@ export async function removeMember(client: pg.PoolClient, id: MemberId): Promise
   return groupIds;
 }
 
+/**
+ * The day they first used Groups, in UTC. It outlasts leaving a group, so the
+ * app counts the stones that unlock stickers from it.
+ */
+export async function memberSince(db: Queryable, id: MemberId): Promise<string | null> {
+  const { rows } = await db.query<{ day: string }>("select created_on::text as day from members where id = $1", [id]);
+  return rows[0]?.day ?? null;
+}
+
 /** Whether their name was changed after a report, and they haven't chosen another. */
 export async function wasNameReset(db: Queryable, id: MemberId): Promise<boolean> {
   return (await db.query("select 1 from members where id = $1 and name_reset", [id])).rowCount === 1;

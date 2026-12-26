@@ -22,12 +22,13 @@ import {
 import { GroupId, MemberId } from "../groups/ids.js";
 import { hashAddress, hashInviteCode, readInviteCode } from "../groups/invites.js";
 import { groupLimit, INACTIVE_MONTHS } from "../groups/limits.js";
-import { createMember, deleteMember, renameMember, wasNameReset } from "../groups/members.js";
+import { createMember, deleteMember, memberSince, renameMember, wasNameReset } from "../groups/members.js";
 import { checkName, GROUP_NAME_MAX } from "../groups/name.js";
 import { PUSH_ENVIRONMENTS } from "../groups/apns.js";
 import { forgetDevice, isTimeZone, pushWave, registerDevice } from "../groups/push.js";
 import { createReport, REPORT_REASONS, tellNotifier, type ReportTarget } from "../groups/reports.js";
 import { readWeek, replaceWeek, STONE_STATES } from "../groups/stones.js";
+import { WAVE_EXTRAS } from "../groups/wave-extras.js";
 import { listWaves, sendWave } from "../groups/waves.js";
 import { HTTP_STATUS, jsonError, jsonResponse, readBody, type ErrorCode } from "../http.js";
 import type { GroupsRoute, LogEntry } from "../log.js";
@@ -236,9 +237,11 @@ export function handleListGroups(request: Request, deps: GroupsDeps): Promise<Re
     const db = deps.groupsDb();
     const groups = await listGroups(db, memberId, deps.now());
     const leftGroups = await listLeftGroups(db, memberId);
+    const since = await memberSince(db, memberId);
     return jsonResponse(200, {
       groupLimit: groupLimit(),
       groups,
+      ...(since === null ? {} : { memberSince: since }),
       ...(leftGroups.length === 0 ? {} : { leftGroups }),
       ...((await wasNameReset(db, memberId)) ? { nameReset: true } : {}),
     });
@@ -336,7 +339,7 @@ const StonesBody = z.strictObject({
   wholeWeek: z.literal(true).optional(),
 });
 const WeekBody = z.strictObject({ groupId: GroupId, start: Day });
-const WaveBody = z.strictObject({ memberId: MemberId, day: Day });
+const WaveBody = z.strictObject({ memberId: MemberId, day: Day, with: z.enum(WAVE_EXTRAS).optional() });
 const reason = z.enum(REPORT_REASONS);
 const ReportBody = z.union([z.strictObject({ memberId: MemberId, reason }), z.strictObject({ groupId: GroupId, reason })]);
 
@@ -365,15 +368,16 @@ export function handleReadWeek(request: Request, deps: GroupsDeps): Promise<Resp
 }
 
 /**
- * `POST /api/groups/waves` with `{memberId, day}`, your own today. `204`, also
+ * `POST /api/groups/waves` with `{memberId, day}`, your own today, and
+ * optionally `with`, the id of a line or sticker. `204`, also
  * when you'd already waved, and whether or not they could be notified.
  */
 export function handleWave(request: Request, deps: GroupsDeps): Promise<Response> {
-  return memberRequest("groups.wave", request, deps, WaveBody, async (from, { memberId: to, day }, reject, alert) => {
+  return memberRequest("groups.wave", request, deps, WaveBody, async (from, { memberId: to, day, with: sentWith = null }, reject, alert) => {
     if (!isTodaySomewhere(day, deps.now())) return reject("bad_request", "not_today");
-    const result = await sendWave(deps.groupsDb(), { from, to, day });
+    const result = await sendWave(deps.groupsDb(), { from, to, day, sentWith });
     if (!result.ok) return reject(result.code);
-    const problem = result.isNew ? await pushWave(deps.groupsDb(), () => deps.pusher?.() ?? null, { from, to }, deps.now()) : null;
+    const problem = result.isNew ? await pushWave(deps.groupsDb(), () => deps.pusher?.() ?? null, { from, to, sentWith }, deps.now()) : null;
     if (problem !== null) alert("wave_not_pushed", problem);
     return noContent();
   });
